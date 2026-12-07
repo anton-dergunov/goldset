@@ -219,7 +219,7 @@ GOLDSET_URL=https://goldset.<tailnet>.ts.net/
 ## Deploy (`deploy/`)
 
 - `Dockerfile`: `python:3.12-slim`, no pip installs, `USER ${UID}:${GID}` set from build args, `HEALTHCHECK` on `/health`.
-- `compose.yaml`: one service, `127.0.0.1:${GOLDSET_PORT}:8000`, volumes `${ROOT}/tasks:/data/tasks:ro` and `${ROOT}/labels:/data/labels`, `mem_limit: 256m`, `restart: unless-stopped`.
+- `compose.yaml`: one service, `127.0.0.1:${GOLDSET_PORT}:8000`, volumes `${ROOT}/tasks:/data/tasks:ro` and `${ROOT}/labels:/data/labels`, `restart: unless-stopped`. No memory cap: a plugin may hold a large index, and an arbitrary limit would be a strange thing to hit.
 - `goldset deploy`:
   1. rsync `server/`, `web/` and `deploy/` to `ROOT/app/`;
   2. write `ROOT/goldset.env` (port, UID/GID, root, token) from the profile;
@@ -272,5 +272,5 @@ The field is moving the same way: Label Studio's "Interfaces", Langfuse's guide 
 - **JSONL event log, not SQLite.** It can be appended from any language, read with `jq`, diffed and committed by the source project, and replayed in milliseconds at these sizes (thousands of events). TCR proved it works.
 - **A custom page per task, not a config-driven form builder.** The past tasks differ too much (R10). The SDK makes a custom page cheap to write instead.
 - **Data is pushed precomputed.** Heavy work (ML, rendering) stays on the laptop. The server only serves files, plus optional stdlib plugins.
-- **Docker** keeps goldset isolated on a shared server, restarts it after a reboot, and caps its memory.
+- **Docker** keeps goldset isolated on a shared server, and restarts it after a reboot.
 - **No build step.** A page an agent writes is the page that runs.

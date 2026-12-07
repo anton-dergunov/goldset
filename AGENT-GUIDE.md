@@ -36,6 +36,8 @@ labelling/<id>/                    (in your project, usually git-ignored; or und
 - **Data files are cached forever under their name.** To change a file's content, give it a new name (e.g. `take-2.webp`, or a digest of the content in the name). `push` copies what symlinks point at, so `data/` may be symlinks into your project.
 - **Keep `items.jsonl` small: well under 1 MB.** The page keeps a copy of all items on the device so the task opens offline, and the browser's storage for that is a few MB, shared by every task. Put what is large and only needed once an item is open (long texts, outlines, vectors) in a data file per item, and fetch it with `t.url(item.detail)`. If that content can change, put a digest in the file name.
 - Item ids may be any string (`"人"` works), but keep data file paths to plain ASCII names (e.g. by a stable index).
+- **Keep each label's `value` small** (well under a few KB): the page keeps every item's latest label on the device too. Don't store bulky context such as everything shown; rebuild it from your own data when you pull, and store a digest of it to check that it hasn't changed.
+- Files only the plugin needs (a search index) go at the task root, outside `data/`: the server serves only `ui/` and `data/`.
 - `plugin.py`: `def handle(fn, params, ctx) -> dict`, called by `t.call(fn, params)` as `POST /api/t/<id>/x/<fn>`. `ctx.task_dir`, `ctx.items` (`{id: item}`), `ctx.meta`, `ctx.latest()` (`{id: event}`). Raise `ValueError` for a bad request. It is re-imported when it changes.
 
 ## 4. Where the build script lives
@@ -46,7 +48,7 @@ Write it in **your** project (for example `experiments/<x>/goldset_task.py`). It
 <goldset>/bin/goldset new my-task --template choice     # → ./labelling/my-task/
 ```
 
-Templates in `<goldset>/templates/`: `choice` (a text item, three options, a note). Copy the closest one and change `OPTIONS` and `show()`. A worked picture task, with groups, filters, a ★ grid, a redraw loop and a converter back to the project's own format, is Acervo's `experiments/character-pictures/goldset_task.py` and `goldset_ui/index.html`.
+Templates in `<goldset>/templates/`: `choice` (a text item, three options, a note). Copy the closest one and change `OPTIONS` and `show()`. A worked picture task, with groups, filters, a ★ grid, a redraw loop and a converter back to the project's own format, is Acervo's `experiments/character-pictures/goldset_task.py` and `goldset_ui/index.html`. A ranking task with a search plugin, a picker over several datasets in one task (`open({isOpen})` limited to the chosen one) and detail files per item is task-concept-retrieval's `scripts/goldset_task.py` and `labeller/goldset_ui/`.
 
 ## 5. The SDK cheat sheet (`/lib/goldset.js`)
 
@@ -92,6 +94,16 @@ page.append(grid.node);   // after a save: grid.setStarred(key)
 
 A tile is `{key, src, alt, badge, fresh, label}`. Tapping a picture opens it full screen with ‹ › ★ (←/→, S, Esc, swipe); the page's own keys are held off while it is open.
 
+**Ranking** (`/lib/rank.js`), for picking several small tiles in order of preference:
+
+```js
+import { rankGrid } from "/lib/rank.js";
+const rg = rankGrid({ src: (key) => t.url(`data/icons/${key}.png`), glyphs: true, onChange: (ranking, how) => save(ranking) });
+page.append(rg.node);  rg.set(candidates, ranking, { tail: moreButton });  rg.results(searchHits | null);
+```
+
+Tap picks (badge 1, 2, 3 …; picks move to the front), drag reorders picks, tap again unpicks. `results()` shows another list (search hits) in place of the candidates. `glyphs: true` blends black-on-white glyphs into the tile and inverts them in dark mode.
+
 The time spent on an item (`ms`) is recorded automatically. Log anything else you need for analysis inside `value`, for example what was shown and in which order.
 
 ## 6. Commands
@@ -106,6 +118,8 @@ $G serve                           # a local server on ./var for trying a page (
 ```
 
 To try a page before publishing it, run a local goldset with its own root, so nothing lands in goldset's `var/`: `GOLDSET_TARGET=local GOLDSET_ROOT=<scratch dir> GOLDSET_PORT=27799 $G serve --root <scratch dir> --port 27799`, then `push` with the same variables, and drive it with Playwright at 834×1112.
+
+**Labels from an earlier tool**: convert each old record to an event, with `cts` = when it was made and the old record in `value` (marked, so a second run can see they're there and refuse), and send them in batches through `POST /api/t/<id>/label`. The server validates them and keeps their `cts`. Check that converting them back gives the old records.
 
 After pushing, **give Anton the URL** that `push` prints. To integrate the labels, `pull` them and read `<id>.latest.json`. Only events with `status: "done"` are answers. Whether your project commits the pulled labels follows Anton's global rules: results are committed when they contain no private data and are of a manageable size.
 

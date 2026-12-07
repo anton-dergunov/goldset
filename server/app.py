@@ -549,6 +549,15 @@ class Handler(BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get("Content-Length", "0") or 0)
             if n > MAX_BODY:
+                # Read what was sent (up to a bound) before answering, or the client gets a
+                # broken pipe instead of the 413; then drop the connection.
+                left = min(n, 16 * MAX_BODY)
+                while left > 0:
+                    chunk = self.rfile.read(min(1 << 16, left))
+                    if not chunk:
+                        break
+                    left -= len(chunk)
+                self.close_connection = True
                 return self._json({"error": "body too large"}, 413)
             body = json.loads(self.rfile.read(n).decode("utf-8") or "{}") if n else {}
             if rest == "label":

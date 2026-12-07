@@ -66,8 +66,8 @@ Goal: a working goldset on the server, installed on the iPad, with a demo task. 
 Gotchas:
 - **iOS home-screen apps have their own cookie jar, separate from Safari.** If the token is on, the `?token=` link must be opened inside the installed app, or the app can show a token prompt. The tailnet is the real gate, so the token is optional and off by default. Decide and document.
 - `start_url` and `scope` should be `/`, and the manifest `id` stable (`/goldset`). Each PWA needs its own hostname.
-- On Synology, compose `cpus:` does not work; use `mem_limit` only. Docker may need the full path; see `private/README.md`.
-- Keep the TCR labeller (port 8766) running and untouched until session 4. Its Serve listeners are listed in `private/README.md`.
+- On Synology, compose `cpus:` does not work (and `mem_limit`, set at first, was dropped in session 4). Docker may need the full path; see `private/README.md`.
+- Keep the TCR labeller (port 8766) running and untouched until session 4. Its Serve listeners are listed in `private/README.md`. (Retired in session 4.)
 
 ## Session 3: Acervo character pictures (T1) ✅ built (2026-12-07); labelling is Anton's
 
@@ -90,34 +90,27 @@ Run from the Acervo repo (`acervo-llm-dictionary`), pointing at this repo, so it
 - [x] The redraw loop: new takes go into `items.jsonl` and `data/`, and are pushed again. Characters marked redraw show their new takes as "new" and count as not done (`open({isOpen})` in the SDK). Tested locally with a simulated redraw; the first real one follows Anton's labels.
 - [x] Note in `AGENT-GUIDE.md` whatever was missing or unclear: items size, `isOpen`, `images.js`, status from value, local trial runs. Anton commits in both repos.
 
-## Session 4: task-concept-retrieval icon ranking (T2)
+## Session 4: task-concept-retrieval icon ranking (T2) ✅ (2026-12-07)
 
-- [ ] **First**, pull the live labels from the old NAS labeller. The NAS copy may be newer than the local one, which dates from about Nov 13: `rsync -a nas:~/labeller/labels/ …`. Back them up.
-- [ ] Build script in TCR. It reuses `scripts/build_label_bundle.py` output as the task's `data/`:
-  - icons;
-  - `search_index.json`;
-  - items from `tasks/<dataset>.jsonl`, with the `dataset` field and `progress_by: "dataset"`;
-  - `order: "hashed"`, which keeps `labelling_order` (`labeller-order-v1` salt, dev/test alternation).
+- [x] **First**, pull the live labels from the old NAS labeller. The server's copy was identical to the local one (md5; last label 2026-11-13). Backed up in TCR `data/private/labeller-v1-backup-2026-12-07/`.
+- [x] Build script in TCR, `scripts/goldset_task.py` (`build` / `push` / `migrate`). It reuses `scripts/build_label_bundle.py` output as the task's `data/`:
+  - icons (`data/icons/`, symlinks; 3,610);
+  - `search_index.json` at the task root, outside `data/`: the plugin reads it, and the server never serves it;
+  - items `{id, dataset, detail}` with `progress_by: "dataset"`. The task text and grid are in a detail file per item (`data/t/<id>-<digest>.json`): with them, items were 50 MB. items.jsonl is 603 KB for 6,395 tasks;
+  - **`order: "file"`, not `"hashed"`**: each dataset in the old `labelling_order`, one after another, which the build checks against the old order. A global hashed order with `split_salt` interleaves the test/dev halves across all datasets, so each dataset's order would differ from the old one. The page has a dataset picker and passes `open({isOpen})` = "in this dataset and unlabelled".
 
-  The personal dataset is private data. It goes to the server only, never into goldset's git.
-- [ ] `plugin.py`: the BM25 search, moved from `labeller/server.py` `class Search`.
-- [ ] `ui/index.html`, ported from `labeller/index.html`: task panel with org markup, search, grid, rank and drag, flag, "no good icon". Use `rank.js` and add it to `web/lib/` here.
-- [ ] Convert the old logs to goldset events:
-  - `labelled` → `done`;
-  - `none` → `done` with `value.none: true`;
-  - `skip` → `skip`, `flagged` → `flag`, `cleared` → `cleared`;
-  - `cts` = old `ts`;
-  - everything else goes into `value`.
-
-  Check that 51 + 10 labelled carry over, then append the result to the server log.
-- [ ] Point `scripts/import_labels.py` at `goldset pull` (personal stays in `data/private/labels/`).
-- [ ] Optionally the icon review (`curate.html`) as a second task, only if Anton still wants it. It is done.
-- [ ] **With Anton's OK only:**
-  - stop the old server on 8766;
-  - remove its boot task;
-  - turn off only the TCR labeller's own Serve listeners, which `private/README.md` lists (checked in session 2: the host's 443 and 8766, **not** 8443, which belongs to another app), touching nothing else;
-  - update TCR `labeller/README.md` to point at goldset.
-- [ ] Refine `AGENT-GUIDE.md`. Commit in both repos.
+  The personal dataset goes to the server only; the task folder is git-ignored in TCR.
+- [x] `plugin.py`: the BM25 search, moved from `labeller/server.py` `class Search`, with compact postings (same results; about 20 MB of index, 76 MB for the whole server). The container's 256 MB memory cap was removed at Anton's request.
+- [x] `ui/index.html` (TCR `labeller/goldset_ui/`), ported from `labeller/index.html`: task panel with org markup, dataset chips, search, grid, rank and drag, flag, "no good icon". `rank.js` added to `web/lib/`.
+- [x] Convert the old logs to goldset events (TCR `tcr/goldset.py`), as in the mapping planned here; the whole old record goes into `value` with `legacy: true`, and `cts` is the old `ts` in UTC. Sent through `POST /api/t/<id>/label`, not by appending to the log: the API validates them and keeps their `cts`. 51 + 10 carried over (all 615 events); converting back gives the old files byte for byte.
+- [x] `scripts/import_labels.py` pulls with `goldset pull` and converts back to the old record shape (personal stays in `data/private/labels/`), so nothing that reads the labels changed. New events keep `value` small (`shown`/`prov` are rebuilt from the bundle via a grid digest), because the SDK keeps a task's latest labels on the device.
+- [x] The icon review (`curate.html`) was not ported: it is done. Its code was deleted from TCR, with the old server's.
+- [x] **With Anton's OK** (given 2026-12-07):
+  - the old server on 8766 was already stopped;
+  - there was no boot task to remove;
+  - turned off only the TCR labeller's two Serve listeners (the host's 443 and 8766), and checked afterwards that every other app's listener and service was still there;
+  - TCR `labeller/README.md` now points at goldset.
+- [x] `AGENT-GUIDE.md` refined (rank.js, small values, plugin-only files, migrating old labels). Also fixed a flaky `test_body_cap`: the server now reads an oversized body before answering 413. Anton commits in both repos.
 
 ## Session 5 (only if needed): polish
 

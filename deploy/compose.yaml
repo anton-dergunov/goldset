@@ -12,8 +12,6 @@ services:
     container_name: goldset
     restart: unless-stopped
     user: "${GOLDSET_UID:-1000}:${GOLDSET_GID:-1000}"
-    # Memory only: CPU quotas don't work on some NAS kernels.
-    mem_limit: 256m
     environment:
       GOLDSET_TOKEN: ${GOLDSET_TOKEN:-}
       TZ: ${TZ:-UTC}
