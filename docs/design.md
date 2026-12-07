@@ -145,7 +145,7 @@ The log is never rewritten. Going back and relabelling just appends (R7).
 
 `goldset.js` is one ES module. Each task page uses what it needs:
 
-- `const t = await goldset.open()` reads the task from the URL, then loads its items, current labels and the last position.
+- `const t = await goldset.open()` reads the task from the URL, then loads its items, current labels and the last position. `open({isOpen})` lets a task say which items are still to do.
 - `t.items`, `t.label(id)`, `t.order`, `t.nextUnlabelled(from)`
 - `t.save(id, value, {status})`:
   - updates local state at once;

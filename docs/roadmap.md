@@ -69,26 +69,26 @@ Gotchas:
 - On Synology, compose `cpus:` does not work; use `mem_limit` only. Docker may need the full path; see `private/README.md`.
 - Keep the TCR labeller (port 8766) running and untouched until session 4. Its Serve listeners are listed in `private/README.md`.
 
-## Session 3: Acervo character pictures (T1)
+## Session 3: Acervo character pictures (T1) ✅ built (2026-12-07); labelling is Anton's
 
 Run from the Acervo repo (`acervo-llm-dictionary`), pointing at this repo, so it doubles as the first real test of `AGENT-GUIDE.md`.
 
-- [ ] Build script in Acervo (e.g. `experiments/character-pictures/goldset_task.py`) that writes the task folder:
-  - `items.jsonl`, one item per character with pictures (745): index, character, group, takes, definition, hint, stroke script, outlines;
-  - `data/` with symlinks to or copies of the 4,470 WebP pictures (277 MB) and the stroke reference PNGs. rsync follows links with `-L`.
-- [ ] `ui/index.html`, ported from `review.py` `CHOOSE_PAGE`:
+- [x] Build script in Acervo, `experiments/character-pictures/goldset_task.py` (`build` / `push` / `pull`), that writes the task folder:
+  - `items.jsonl`, one item per character with pictures (745): index, character, group, takes, definition, hint, object, and the data paths. The stroke script and outlines are not in the item: with them items.jsonl was 1.8 MB, too big for the device's offline copy. They are `data/<index>/detail-<digest>.json`, named by content so a revised script is a new file; items.jsonl is 609 KB;
+  - `data/<index>/` with symlinks to the 4,470 WebP pictures (`<model>-<take>.webp`) and the stroke reference PNG.
+- [x] `ui/index.html` (Acervo `goldset_ui/`), ported from `review.py` `CHOOSE_PAGE`:
   - the grid with its column toggle;
   - the strokes overlay;
   - zoom;
-  - ★ best;
+  - ★ best, and ✎ touch up by hand (Anton's addition: keep the chosen picture, edit it by hand);
   - redraw with a note;
   - the group and filter buttons.
 
-  Use `images.js`; write it in `web/lib/` if session 2 didn't. Value: `{best: "<model>/<take>"} | {redraw: true, redrawFrom: n, note}`.
-- [ ] `goldset push`, then Anton labels.
-- [ ] A converter from `goldset pull` output to `out/full/choices.json` (same shape as today), so `run.py batch --redraw` and `run.py report` keep working unchanged.
-- [ ] The redraw loop: new takes go into `items.jsonl` and `data/`, and are pushed again. Characters marked redraw show their new takes as "new" and count as not done.
-- [ ] Note in `AGENT-GUIDE.md` whatever was missing or unclear. Commit in both repos.
+  `images.js` is written in `web/lib/`. Value: `{best, touchUp, redraw, redrawFrom?, note, shown}`; the status comes from it (`flag` while a redraw is asked for, `done` with a ★, `skip` for a note alone). Takes are shown in a per-character shuffle, with new ones after the old.
+- [x] `goldset push`. **Anton labels.**
+- [x] A converter from `goldset pull` output to `out/full/choices.json` (same shape plus `touchUp`), so `run.py batch --redraw` and `run.py report` keep working unchanged: `goldset_task.py pull`.
+- [x] The redraw loop: new takes go into `items.jsonl` and `data/`, and are pushed again. Characters marked redraw show their new takes as "new" and count as not done (`open({isOpen})` in the SDK). Tested locally with a simulated redraw; the first real one follows Anton's labels.
+- [x] Note in `AGENT-GUIDE.md` whatever was missing or unclear: items size, `isOpen`, `images.js`, status from value, local trial runs. Anton commits in both repos.
 
 ## Session 4: task-concept-retrieval icon ranking (T2)
 

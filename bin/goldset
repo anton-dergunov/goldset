@@ -64,7 +64,8 @@ def config() -> dict:
     cfg["local"] = cfg["GOLDSET_TARGET"] == "local"
     if cfg["local"]:
         cfg["GOLDSET_ROOT"] = str(Path(cfg.get("GOLDSET_ROOT") or REPO / "var").resolve())
-        cfg.setdefault("GOLDSET_URL", "http://127.0.0.1:%s/" % cfg["GOLDSET_PORT"])
+        # The profile's URL is the server's; a local target is this machine, unless the environment says otherwise.
+        cfg["GOLDSET_URL"] = os.environ.get("GOLDSET_URL") or "http://127.0.0.1:%s/" % cfg["GOLDSET_PORT"]
     elif not cfg.get("GOLDSET_ROOT"):
         die("GOLDSET_ROOT is not set (see .goldset-deploy.example)")
     if not cfg.get("GOLDSET_URL"):

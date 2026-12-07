@@ -133,8 +133,13 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
 // ---------- the task -----------------------------------------------------------
 
 /** Load the task this page belongs to (from the URL /t/<id>/): items, current labels,
- *  and labels still queued on this device. Falls back to the last copy when offline. */
-export async function open(id) {
+ *  and labels still queued on this device. Falls back to the last copy when offline.
+ *  open({isOpen: (id, label, item) => bool}) says which items are still to do, when "not done and not
+ *  skipped" is not right for the task (e.g. a flag that waits for new data is not open yet). It
+ *  decides the start position, "Next unlabelled" and N. */
+export async function open(arg) {
+  const opts = arg && typeof arg === "object" ? arg : {};
+  let id = typeof arg === "string" ? arg : opts.id;
   id = id || decodeURIComponent((location.pathname.match(/^\/t\/([^/]+)/) || [])[1] || "");
   if (!id) throw new Error("not a task page");
   let data, labels, offline = false;
@@ -148,6 +153,7 @@ export async function open(id) {
     ({ data, labels } = snap); offline = true;
   }
   const t = new Task(id, data, labels);
+  if (typeof opts.isOpen === "function") t._isOpen = opts.isOpen;
   if (offline) t._failed = true;
   t._start();
   return t;
@@ -184,6 +190,10 @@ class Task {
   value(id) { const l = this._labels[id]; return l && l.status === "done" ? l.value : null; }
   status(id) { const l = this._labels[id]; return l ? l.status : null; }
   isDone(id) { return this.status(id) === "done"; }
+  /** Still to do: not done and not skipped, unless the task passed its own isOpen to open(). */
+  isOpen(id) {
+    return this._isOpen ? !!this._isOpen(id, this.label(id), this.items[id]) : !this.isDone(id) && this.status(id) !== "skip";
+  }
   labels() { return { ...this._labels }; }
 
   progress() {
@@ -200,8 +210,9 @@ class Task {
     const start = from != null && this.index.has(from) ? this.index.get(from) + 1 : 0;
     for (let k = 0; k < n; k++) {
       const x = this.order[(start + k) % n];
-      if (!this.isDone(x) && this.status(x) !== "skip") return x;
+      if (this.isOpen(x)) return x;
     }
+    if (this._isOpen) return null;
     for (let k = 0; k < n; k++) {               // only skipped ones left
       const x = this.order[(start + k) % n];
       if (!this.isDone(x)) return x;
@@ -295,9 +306,10 @@ class Task {
   /** Go to the next item without an answer; returns false when all are labelled. */
   nextOpen() {
     const x = this.nextUnlabelled(this.current);
-    if (x === null || (x === this.current && this.isDone(x))) {
+    if (x === null || (x === this.current && (this._isOpen ? !this.isOpen(x) : this.isDone(x)))) {
       const p = this.progress();
-      toast(`All ${p.total} items have an answer. ‹ goes back to the task list`, 4000);
+      toast(this._isOpen ? "Nothing left to do here. ‹ goes back to the task list"
+                         : `All ${p.total} items have an answer. ‹ goes back to the task list`, 4000);
       return false;
     }
     // Wrapping past the end back to an earlier gap is easy to miss, so say so.

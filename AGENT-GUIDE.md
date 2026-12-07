@@ -33,7 +33,9 @@ labelling/<id>/                    (in your project, usually git-ignored; or und
 - `target`: how many labels are "enough" (default: all items). `state`: `active`, `paused`, `done` or `archived`.
 - `order`: `"file"` (as listed) or `"hashed"` (a stable pseudo-random order, so any labelled prefix is a uniform sample; optional `"salt"`, and `"split_salt"` to alternate test and dev halves).
 - `progress_by`: an item field (e.g. `"dataset"`) whose values get their own progress, with optional `"targets": {value: n}`.
-- **Data files are cached forever under their name.** To change a file's content, give it a new name (e.g. `take-2.webp`). `push` copies what symlinks point at, so `data/` may be symlinks into your project.
+- **Data files are cached forever under their name.** To change a file's content, give it a new name (e.g. `take-2.webp`, or a digest of the content in the name). `push` copies what symlinks point at, so `data/` may be symlinks into your project.
+- **Keep `items.jsonl` small: well under 1 MB.** The page keeps a copy of all items on the device so the task opens offline, and the browser's storage for that is a few MB, shared by every task. Put what is large and only needed once an item is open (long texts, outlines, vectors) in a data file per item, and fetch it with `t.url(item.detail)`. If that content can change, put a digest in the file name.
+- Item ids may be any string (`"人"` works), but keep data file paths to plain ASCII names (e.g. by a stable index).
 - `plugin.py`: `def handle(fn, params, ctx) -> dict`, called by `t.call(fn, params)` as `POST /api/t/<id>/x/<fn>`. `ctx.task_dir`, `ctx.items` (`{id: item}`), `ctx.meta`, `ctx.latest()` (`{id: event}`). Raise `ValueError` for a bad request. It is re-imported when it changes.
 
 ## 4. Where the build script lives
@@ -44,7 +46,7 @@ Write it in **your** project (for example `experiments/<x>/goldset_task.py`). It
 <goldset>/bin/goldset new my-task --template choice     # → ./labelling/my-task/
 ```
 
-Templates in `<goldset>/templates/`: `choice` (a text item, three options, a note). Copy the closest one and change `OPTIONS` and `show()`.
+Templates in `<goldset>/templates/`: `choice` (a text item, three options, a note). Copy the closest one and change `OPTIONS` and `show()`. A worked picture task, with groups, filters, a ★ grid, a redraw loop and a converter back to the project's own format, is Acervo's `experiments/character-pictures/goldset_task.py` and `goldset_ui/index.html`.
 
 ## 5. The SDK cheat sheet (`/lib/goldset.js`)
 
@@ -73,8 +75,22 @@ t.navKeys({"1": () => pick("a"), " ": play});         // ←/→ J/K N(ext unlab
 | `goldset.el(tag, attrs, ...kids)` | DOM helper (`onclick`, `class`, `dataset`, `style` objects) |
 | `goldset.keys(map)`, `goldset.toast(msg)`, `goldset.prefetch(urls)` | keyboard, message, warm cache |
 | `goldset.shuffle(seed, list)` | stable shuffle (blinding) |
+| `goldset.open({isOpen: (id, label, item) => bool})` | when "still to do" is not just "not done and not skipped" (e.g. a flag that waits for new data); it drives the start position, N and "Next unlabelled" |
 
 Theme classes: `.card`, `.row`, `.spacer`, `.seg` (single choice; set `aria-pressed`), `.scale` (1–5), `.chips` (tags), `.grid` (with `--cell`), `button.primary`, `.muted`, `.st-done/.st-skip/.st-flag`.
+
+**A task with several kinds of outcome** derives the status from the value, so progress counts the right things. For example, the character-pictures task saves `{best, touchUp, redraw, note}` every time, with status `flag` while a redraw is asked for, `done` once a picture is starred (a touch-up mark is still `done`), `skip` for a note alone, and `cleared` for nothing.
+
+**Pictures** (`/lib/images.js`), for choosing among images:
+
+```js
+import { imageGrid, columnsButton, overlayToggle } from "/lib/images.js";
+tools.append(columnsButton({ key: "my-columns" }), overlayToggle({ label: "Strokes" }));
+const grid = imageGrid(tiles, { overlay: (tile) => svgOrNull, starred: key, onStar: (key) => save(key) });
+page.append(grid.node);   // after a save: grid.setStarred(key)
+```
+
+A tile is `{key, src, alt, badge, fresh, label}`. Tapping a picture opens it full screen with ‹ › ★ (←/→, S, Esc, swipe); the page's own keys are held off while it is open.
 
 The time spent on an item (`ms`) is recorded automatically. Log anything else you need for analysis inside `value`, for example what was shown and in which order.
 
@@ -88,6 +104,8 @@ $G pull my-task --to labels/       # my-task.jsonl (full log), .status.json, .la
 $G state my-task done              # or active / paused / archived
 $G serve                           # a local server on ./var for trying a page (GOLDSET_TARGET=local)
 ```
+
+To try a page before publishing it, run a local goldset with its own root, so nothing lands in goldset's `var/`: `GOLDSET_TARGET=local GOLDSET_ROOT=<scratch dir> GOLDSET_PORT=27799 $G serve --root <scratch dir> --port 27799`, then `push` with the same variables, and drive it with Playwright at 834×1112.
 
 After pushing, **give Anton the URL** that `push` prints. To integrate the labels, `pull` them and read `<id>.latest.json`. Only events with `status: "done"` are answers. Whether your project commits the pulled labels follows Anton's global rules: results are committed when they contain no private data and are of a manageable size.
 

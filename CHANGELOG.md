@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Picture tasks get a grid with a ★ on each picture, a switch between one and four pictures a row, an overlay switch (e.g. a character's strokes over every picture), and a full-screen view that steps through the pictures by arrows, swipe or keys.
+- A task can say which items are still to do, so "Next unlabelled" passes over items that wait on something, such as pictures not drawn yet.
+- Publishing to a goldset on this machine prints this machine's address, not the server's.
+
 ## 0.1.0 — 2026-12-07
 
 First version.
