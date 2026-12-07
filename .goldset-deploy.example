@@ -1,0 +1,18 @@
+# Copy to .goldset-deploy (ignored by git) and fill in. KEY=value, read line by line, never sourced.
+# GOLDSET_* environment variables override these.
+
+# ssh alias of the server, or "local" to use ./var on this machine (goldset serve).
+GOLDSET_TARGET=server
+# goldset's directory on the server: tasks/, labels/, app/ and goldset.env live under it.
+GOLDSET_ROOT=/srv/goldset
+# Port on the server's 127.0.0.1 that the container listens on. Pick one no other app uses.
+GOLDSET_PORT=27710
+# The HTTPS address the devices open (a Tailscale Service hostname, a reverse proxy, ...).
+GOLDSET_URL=https://goldset.example.ts.net/
+# The user and group the container runs as: the owner of GOLDSET_ROOT on the server (`id` there).
+GOLDSET_UID=1000
+GOLDSET_GID=1000
+# Optional second gate besides the private network. Empty = off. See AGENT-GUIDE.md.
+GOLDSET_TOKEN=
+# How to run the root helper on the server (installed once; see deploy/README.md).
+GOLDSET_HELPER=sudo -n /usr/local/sbin/deploy-goldset

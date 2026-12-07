@@ -1,0 +1,383 @@
+#!/usr/bin/env python3
+"""goldset CLI: publish labelling tasks, pull labels back, run and deploy the server.
+
+  goldset new <id> [--template choice] [--to DIR]   scaffold a task folder (default ./labelling/<id>)
+  goldset push <dir> [--dry-run]                    check a task folder and publish it (labels untouched)
+  goldset pull <id> [--to DIR]                      copy its labels here, plus <id>.latest.json
+  goldset pull --all [--to DIR]                     the same for every task (a backup)
+  goldset status                                    tasks with labelled / target / state
+  goldset state <id> active|paused|done|archived    set a task's state on the server
+  goldset url [<id>]                                print the app's or a task's URL
+  goldset serve [--root DIR] [--port N]             run the server here (development, or offline labelling)
+  goldset deploy                                    ship the server code and restart the container
+  goldset logs [-n N]                               the container's recent log
+
+Settings come from .goldset-deploy next to this repo's README (see .goldset-deploy.example),
+or from GOLDSET_* environment variables, which win.
+"""
+
+import argparse
+import datetime
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "server"))
+import app  # noqa: E402  (the server module: same validation and latest-wins rules)
+
+PROFILE = REPO / ".goldset-deploy"
+KEYS = ("GOLDSET_TARGET", "GOLDSET_ROOT", "GOLDSET_PORT", "GOLDSET_URL", "GOLDSET_UID",
+        "GOLDSET_GID", "GOLDSET_TOKEN", "GOLDSET_HELPER")
+DEFAULTS = {"GOLDSET_TARGET": "local", "GOLDSET_PORT": "27710",
+            "GOLDSET_HELPER": "sudo -n /usr/local/sbin/deploy-goldset"}
+
+
+def die(msg: str, code: int = 1):
+    print("goldset: " + msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def config() -> dict:
+    cfg = dict(DEFAULTS)
+    if PROFILE.exists():
+        for n, line in enumerate(PROFILE.read_text(encoding="utf-8").splitlines(), 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            k, sep, v = line.partition("=")
+            k, v = k.strip(), v.strip().strip('"').strip("'")
+            if not sep or k not in KEYS:
+                die("%s:%d: unknown setting %r" % (PROFILE.name, n, k))
+            cfg[k] = v
+    for k in KEYS:
+        if os.environ.get(k):
+            cfg[k] = os.environ[k]
+    cfg["local"] = cfg["GOLDSET_TARGET"] == "local"
+    if cfg["local"]:
+        cfg["GOLDSET_ROOT"] = str(Path(cfg.get("GOLDSET_ROOT") or REPO / "var").resolve())
+        cfg.setdefault("GOLDSET_URL", "http://127.0.0.1:%s/" % cfg["GOLDSET_PORT"])
+    elif not cfg.get("GOLDSET_ROOT"):
+        die("GOLDSET_ROOT is not set (see .goldset-deploy.example)")
+    if not cfg.get("GOLDSET_URL"):
+        cfg["GOLDSET_URL"] = "http://127.0.0.1:%s/" % cfg["GOLDSET_PORT"]
+    if not cfg["GOLDSET_URL"].endswith("/"):
+        cfg["GOLDSET_URL"] += "/"
+    return cfg
+
+
+def run(cmd, check=True, **kw):
+    return subprocess.run(cmd, check=check, **kw)
+
+
+def ssh(cfg, remote_cmd: str, check=True, **kw):
+    return run(["ssh", cfg["GOLDSET_TARGET"], remote_cmd], check=check, **kw)
+
+
+def dest(cfg, rel: str) -> str:
+    """rsync destination for ROOT/rel."""
+    path = cfg["GOLDSET_ROOT"].rstrip("/") + "/" + rel
+    return path if cfg["local"] else "%s:%s" % (cfg["GOLDSET_TARGET"], path)
+
+
+def mkdirs(cfg, *rels):
+    paths = [cfg["GOLDSET_ROOT"].rstrip("/") + "/" + r for r in rels]
+    if cfg["local"]:
+        for p in paths:
+            Path(p).mkdir(parents=True, exist_ok=True)
+    else:
+        ssh(cfg, "mkdir -p " + " ".join(shlex.quote(p) for p in paths))
+
+
+# ---------- HTTP API (status, state) --------------------------------------------
+
+def api(cfg, path: str, body=None):
+    """Call the server's API: directly at GOLDSET_URL, or else through ssh to 127.0.0.1."""
+    data = None if body is None else json.dumps(body).encode()
+    url = cfg["GOLDSET_URL"] + path.lstrip("/")
+    headers = {"Content-Type": "application/json"}
+    if cfg.get("GOLDSET_TOKEN"):
+        headers["Cookie"] = "%s=%s" % (app.COOKIE, cfg["GOLDSET_TOKEN"])
+    try:
+        req = urllib.request.Request(url, data=data, headers=headers, method="POST" if data else "GET")
+        with urllib.request.urlopen(req, timeout=8) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        die("%s: %s %s" % (url, e.code, e.read().decode(errors="replace")[:200]))
+    except (urllib.error.URLError, OSError) as e:
+        if cfg["local"]:
+            die("no server at %s (%s). Start it with: goldset serve" % (url, e))
+    local = "http://127.0.0.1:%s/%s" % (cfg["GOLDSET_PORT"], path.lstrip("/"))
+    cmd = ["curl", "-fsS", "--max-time", "8"]
+    if cfg.get("GOLDSET_TOKEN"):
+        cmd += ["-b", "%s=%s" % (app.COOKIE, cfg["GOLDSET_TOKEN"])]
+    if data:
+        cmd += ["-H", "Content-Type: application/json", "--data-binary", data.decode()]
+    out = ssh(cfg, " ".join(shlex.quote(c) for c in cmd + [local]), check=False, capture_output=True, text=True)
+    if out.returncode:
+        die("cannot reach the server at %s, nor through ssh: %s" % (url, out.stderr.strip()))
+    return json.loads(out.stdout)
+
+
+# ---------- new ----------------------------------------------------------------
+
+def cmd_new(cfg, a):
+    if not app.ID_RE.match(a.id):
+        die("task ids are lowercase letters, digits and dashes: %r" % a.id)
+    src = REPO / "templates" / a.template
+    if not (src / "task.json").exists():
+        die("no template %r; have: %s" % (a.template, ", ".join(sorted(p.name for p in (REPO / "templates").iterdir()))))
+    to = Path(a.to or Path("labelling") / a.id)
+    if to.exists() and any(to.iterdir()):
+        die("%s already exists and is not empty" % to)
+    shutil.copytree(src, to, dirs_exist_ok=True)
+    meta = json.loads((to / "task.json").read_text(encoding="utf-8"))
+    top = run(["git", "rev-parse", "--show-toplevel"], check=False, capture_output=True, text=True)
+    meta.update(id=a.id, title=a.id.replace("-", " ").capitalize(), created=datetime.date.today().isoformat(),
+                source_repo=Path(top.stdout.strip()).name if top.returncode == 0 else "")
+    (to / "task.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print("Created %s from template %s. Edit task.json, write items.jsonl and ui/index.html, then:\n"
+          "  goldset push %s" % (to, a.template, to))
+
+
+# ---------- push ---------------------------------------------------------------
+
+DATA_REF = re.compile(r"^data/[^\s]+$")
+
+
+def check_task(d: Path) -> dict:
+    """Validate a task folder; returns task.json. Dies with every problem found."""
+    errs = []
+    try:
+        meta = json.loads((d / "task.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        die("%s/task.json: %s" % (d, e))
+    tid = meta.get("id")
+    if not isinstance(tid, str) or not app.ID_RE.match(tid):
+        errs.append("task.json: id must be lowercase letters, digits and dashes")
+    if d.resolve().name != tid:
+        print("note: folder %s is published as %s" % (d.resolve().name, tid))
+    if meta.get("state", "active") not in app.STATES:
+        errs.append("task.json: state must be one of " + ", ".join(app.STATES))
+    if meta.get("order", "file") not in ("file", "hashed"):
+        errs.append("task.json: order must be file or hashed")
+    if "target" in meta and not (isinstance(meta["target"], int) and meta["target"] > 0):
+        errs.append("task.json: target must be a positive integer")
+    if not (d / "ui" / "index.html").is_file():
+        errs.append("ui/index.html is missing")
+    if (d / "plugin.py").exists():
+        try:
+            compile((d / "plugin.py").read_text(encoding="utf-8"), "plugin.py", "exec")
+        except SyntaxError as e:
+            errs.append("plugin.py: %s" % e)
+    seen, missing, n = set(), [], 0
+    path = d / "items.jsonl"
+    if not path.is_file():
+        errs.append("items.jsonl is missing")
+    else:
+        with open(path, encoding="utf-8") as f:
+            for ln, line in enumerate(f, 1):
+                if not line.strip():
+                    continue
+                try:
+                    it = json.loads(line)
+                except ValueError as e:
+                    errs.append("items.jsonl:%d: %s" % (ln, e))
+                    continue
+                iid = it.get("id") if isinstance(it, dict) else None
+                if not isinstance(iid, str) or not iid:
+                    errs.append("items.jsonl:%d: id must be a non-empty string" % ln)
+                elif iid in seen:
+                    errs.append("items.jsonl:%d: duplicate id %r" % (ln, iid))
+                seen.add(iid)
+                n += 1
+                stack = [it]
+                while stack:
+                    v = stack.pop()
+                    if isinstance(v, dict):
+                        stack.extend(v.values())
+                    elif isinstance(v, list):
+                        stack.extend(v)
+                    elif isinstance(v, str) and DATA_REF.match(v) and not (d / v).exists():
+                        missing.append(v)
+    if missing:
+        errs.append("%d referenced data files are missing, e.g. %s" % (len(missing), ", ".join(missing[:3])))
+    if errs:
+        die("%s is not a valid task:\n  " % d + "\n  ".join(errs[:20]))
+    meta["_n"] = n
+    return meta
+
+
+def cmd_push(cfg, a):
+    d = Path(a.dir)
+    meta = check_task(d)
+    tid = meta["id"]
+    size = run(["du", "-shL", str(d)], capture_output=True, text=True, check=False).stdout.split("\t")[0]
+    print("%s: %d items, %s" % (tid, meta["_n"], size))
+    if a.dry_run:
+        print("dry run: nothing published")
+        return
+    mkdirs(cfg, "tasks/" + tid, "labels")
+    # -L copies what symlinks point at; --delete makes the server copy match; labels/ is never touched.
+    run(["rsync", "-rtL", "--delete", "--chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r", "--exclude=.DS_Store",
+         "--exclude=__pycache__", "--exclude=.git", str(d).rstrip("/") + "/", dest(cfg, "tasks/" + tid + "/")])
+    print("Published. Label it at %st/%s/" % (cfg["GOLDSET_URL"], tid))
+
+
+# ---------- pull ---------------------------------------------------------------
+
+def latest_of(log: Path) -> dict:
+    t = app.Task.__new__(app.Task)            # reuse the server's replay rules, without a task folder
+    t.log, t._labels, t._keys, t._seq = log, {}, {}, 0
+    t._replay()
+    return t._labels
+
+
+def cmd_pull(cfg, a):
+    to = Path(a.to)
+    to.mkdir(parents=True, exist_ok=True)
+    if a.all:
+        src = dest(cfg, "labels/")
+        run(["rsync", "-rt", "--include=*.jsonl", "--include=*.status.json", "--include=*.state",
+             "--exclude=*", src, str(to) + "/"])
+        ids = sorted(p.name[:-6] for p in to.glob("*.jsonl"))
+    else:
+        if not a.id:
+            die("pull needs a task id, or --all")
+        files = [dest(cfg, "labels/%s.%s" % (a.id, ext)) for ext in ("jsonl", "status.json")]
+        if cfg["local"]:
+            files = [f for f in files if Path(f).exists()]
+            if not files:
+                die("no labels yet for %s" % a.id)
+            run(["rsync", "-t"] + files + [str(to) + "/"])
+        else:
+            r = run(["rsync", "-t", "--ignore-missing-args"] + files + [str(to) + "/"], check=False)
+            if r.returncode:
+                die("rsync failed")
+        ids = [a.id]
+    for tid in ids:
+        log = to / (tid + ".jsonl")
+        if not log.exists():
+            print("%s: no labels yet" % tid)
+            continue
+        latest = latest_of(log)
+        (to / (tid + ".latest.json")).write_text(json.dumps(latest, ensure_ascii=False, indent=1) + "\n",
+                                                 encoding="utf-8")
+        done = sum(1 for e in latest.values() if e.get("status") == "done")
+        print("%s: %d items with a label, %d done -> %s" % (tid, len(latest), done, to / (tid + ".latest.json")))
+
+
+# ---------- status, state, url -----------------------------------------------------
+
+def cmd_status(cfg, a):
+    tasks = api(cfg, "api/tasks")
+    if not tasks:
+        print("no tasks")
+        return
+    w = max(len(t["id"]) for t in tasks)
+    for t in tasks:
+        state = "done" if t["state"] == "active" and t.get("complete") else t["state"]
+        print("%-*s  %6d / %-6d %-8s %s" % (w, t["id"], t["labelled"], t["target"], state,
+                                           t.get("error", "")))
+        for k, g in (t.get("by") or {}).items():
+            print("%-*s    %-14s %d / %d" % (w, "", k, g["labelled"], g["target"]))
+
+
+def cmd_state(cfg, a):
+    s = api(cfg, "api/t/%s/state" % a.id, {"state": a.state})
+    print("%s: %s" % (s["id"], s["state"]))
+
+
+def cmd_url(cfg, a):
+    print(cfg["GOLDSET_URL"] + ("t/%s/" % a.id if a.id else ""))
+
+
+# ---------- serve, deploy, logs -------------------------------------------------------
+
+def cmd_serve(cfg, a):
+    root = Path(a.root or (cfg["GOLDSET_ROOT"] if cfg["local"] else REPO / "var"))
+    cmd = [sys.executable, str(REPO / "server" / "app.py"), "--root", str(root),
+           "--host", a.host, "--port", str(a.port or cfg["GOLDSET_PORT"])]
+    if a.verbose:
+        cmd.append("--verbose")
+    os.execv(sys.executable, cmd)
+
+
+def helper(cfg, args: str, **kw):
+    return ssh(cfg, "%s %s" % (cfg["GOLDSET_HELPER"], args), **kw)
+
+
+def cmd_deploy(cfg, a):
+    if cfg["local"]:
+        die("deploy needs a server target; locally use: goldset serve")
+    root = cfg["GOLDSET_ROOT"].rstrip("/")
+    mkdirs(cfg, "app", "tasks", "labels")
+    run(["rsync", "-rt", "--delete", "--exclude=__pycache__", "--exclude=.DS_Store",
+         "--chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r"]
+        + [str(REPO / p) for p in ("server", "web", "deploy")] + [dest(cfg, "app/")])
+    env = {"GOLDSET_ROOT": root, "GOLDSET_PORT": cfg["GOLDSET_PORT"],
+           "GOLDSET_UID": cfg.get("GOLDSET_UID") or "1000", "GOLDSET_GID": cfg.get("GOLDSET_GID") or "1000",
+           "GOLDSET_TOKEN": cfg.get("GOLDSET_TOKEN") or ""}
+    body = "".join("%s=%s\n" % kv for kv in env.items())
+    ssh(cfg, "umask 077 && cat > %s" % shlex.quote(root + "/goldset.env"), input=body, text=True)
+    print("Code shipped; rebuilding the container…")
+    helper(cfg, "up")
+    for _ in range(30):
+        r = ssh(cfg, "curl -fsS --max-time 3 http://127.0.0.1:%s/health" % cfg["GOLDSET_PORT"],
+                check=False, capture_output=True, text=True)
+        if r.returncode == 0 and '"ok": true' in r.stdout:
+            print("Healthy. %s" % cfg["GOLDSET_URL"])
+            return
+        time.sleep(2)
+    die("the server did not become healthy; see: goldset logs")
+
+
+def cmd_logs(cfg, a):
+    if cfg["local"]:
+        die("logs is for a server target; goldset serve logs to the terminal")
+    helper(cfg, "logs %d" % a.n)
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="goldset", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True, metavar="command")
+    p = sub.add_parser("new", help="scaffold a task folder")
+    p.add_argument("id")
+    p.add_argument("--template", default="choice")
+    p.add_argument("--to")
+    p = sub.add_parser("push", help="publish a task folder")
+    p.add_argument("dir")
+    p.add_argument("--dry-run", action="store_true")
+    p = sub.add_parser("pull", help="copy labels back")
+    p.add_argument("id", nargs="?")
+    p.add_argument("--all", action="store_true")
+    p.add_argument("--to", default=".")
+    sub.add_parser("status", help="tasks and progress")
+    p = sub.add_parser("state", help="set a task's state")
+    p.add_argument("id")
+    p.add_argument("state", choices=app.STATES)
+    p = sub.add_parser("url", help="print a URL")
+    p.add_argument("id", nargs="?")
+    p = sub.add_parser("serve", help="run the server here")
+    p.add_argument("--root")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int)
+    p.add_argument("--verbose", action="store_true")
+    sub.add_parser("deploy", help="ship the server and restart it")
+    p = sub.add_parser("logs", help="recent container log")
+    p.add_argument("-n", type=int, default=100)
+    a = ap.parse_args()
+    cfg = config()
+    globals()["cmd_" + a.cmd](cfg, a)
+
+
+if __name__ == "__main__":
+    main()

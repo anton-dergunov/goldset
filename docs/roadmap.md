@@ -33,11 +33,11 @@ The Synology-specific deploy facts and the reference copies of earlier deploy sc
 - [x] `docs/requirements.md`, `docs/design.md`, `docs/past-labelling-tasks.md`, this roadmap, `README.md`
 - [x] `.gitignore`; private `credentials.env`, `private/README.md`, `private/reference/` (copies of the Acervo and agent-context-pipeline deploy scripts and docs)
 
-## Session 2: the core, deployed
+## Session 2: the core, deployed ✅ (2026-12-07)
 
 Goal: a working goldset on the server, installed on the iPad, with a demo task. Plus `AGENT-GUIDE.md` v1.
 
-- [ ] `server/app.py`, following `design.md` § API. Start from `task-concept-retrieval/labeller/server.py` (Handler, Store, labelling_order) and add:
+- [x] `server/app.py`, following `design.md` § API. Start from `task-concept-retrieval/labeller/server.py` (Handler, Store, labelling_order) and add:
   - Range serving (from spoken-usage-retrieval `label_server.py` `_audio`);
   - task rescanning;
   - batches;
@@ -45,29 +45,29 @@ Goal: a working goldset on the server, installed on the iPad, with a demo task. 
   - `status.json`;
   - state override;
   - the plugin loader.
-- [ ] `tests/`: stdlib `unittest` for the store (latest wins, out-of-order `cts`, cleared), path safety, Range, and the plugin call. Run with `python3 -m unittest`.
-- [ ] `web/lib/goldset.js` + `theme.css`: open, save with the pending queue, header, navigation, keys, shuffle, prefetch, `el`.
-- [ ] `web/` shell: task list, `manifest.webmanifest`, `sw.js`, and a new app icon. The icon must be original or under a licence that allows reuse; note it.
-- [ ] `templates/choice/`: the simplest task (text item, 3 options, note). It is also the demo task, `goldset-demo`.
-- [ ] `bin/goldset`: `new`, `push`, `pull`, `status`, `state`, `serve`, `deploy`, `logs`. Add `.goldset-deploy.example` (tracked) and `.goldset-deploy` (private, from `private/README.md`).
-- [ ] Local check: `goldset serve`, label the demo in a desktop browser, kill the network mid-save, restore it, and see the queue flush.
-- [ ] `deploy/Dockerfile` and `compose.yaml`. Adapt from `private/reference/agent-context-pipeline/`.
-- [ ] One-time server setup, written as a short checklist in `private/README.md` for Anton. These need sudo or the admin console, so ask Anton before each:
+- [x] `tests/`: stdlib `unittest` for the store (latest wins, out-of-order `cts`, cleared), path safety, Range, and the plugin call. Run with `python3 -m unittest`.
+- [x] `web/lib/goldset.js` + `theme.css`: open, save with the pending queue, header, navigation, keys, shuffle, prefetch, `el`.
+- [x] `web/` shell: task list, `manifest.webmanifest`, `sw.js`, and a new app icon. The icon must be original or under a licence that allows reuse; note it.
+- [x] `templates/choice/`: the simplest task (text item, 3 options, note). It is also the demo task, `goldset-demo`.
+- [x] `bin/goldset`: `new`, `push`, `pull`, `status`, `state`, `serve`, `deploy`, `logs`. Add `.goldset-deploy.example` (tracked) and `.goldset-deploy` (private, from `private/README.md`).
+- [x] Local check: `goldset serve`, label the demo in a desktop browser, kill the network mid-save, restore it, and see the queue flush.
+- [x] `deploy/Dockerfile` and `compose.yaml`. Adapt from `private/reference/agent-context-pipeline/`.
+- [x] One-time server setup, written as a short checklist in `private/README.md` for Anton. These need sudo or the admin console, so ask Anton before each:
   - `ROOT` directories;
   - the sudo helper `deploy-goldset` and its sudoers rule;
   - the Tailscale Service `goldset` in the admin console, its policy grant, and host approval;
   - `tailscale serve --service=svc:goldset`.
 
   Model it on `private/reference/acervo/deploy.sh --configure-https`.
-- [ ] `goldset deploy`, then `goldset push` the demo; open `GOLDSET_URL` on the iPad, Add to Home Screen, label, and check the progress on the home screen.
-- [ ] `AGENT-GUIDE.md` v1 (≤ about 150 lines). See § "What AGENT-GUIDE.md must say" below.
-- [ ] `CHANGELOG.md` started. Commit.
+- [x] `goldset deploy`, then `goldset push` the demo; open `GOLDSET_URL` on the iPad, Add to Home Screen, label, and check the progress on the home screen.
+- [x] `AGENT-GUIDE.md` v1 (≤ about 150 lines). See § "What AGENT-GUIDE.md must say" below.
+- [x] `CHANGELOG.md` started. Commit.
 
 Gotchas:
 - **iOS home-screen apps have their own cookie jar, separate from Safari.** If the token is on, the `?token=` link must be opened inside the installed app, or the app can show a token prompt. The tailnet is the real gate, so the token is optional and off by default. Decide and document.
 - `start_url` and `scope` should be `/`, and the manifest `id` stable (`/goldset`). Each PWA needs its own hostname.
 - On Synology, compose `cpus:` does not work; use `mem_limit` only. Docker may need the full path; see `private/README.md`.
-- Keep the TCR labeller (port 8766, `tailscale serve --https=8443`) running and untouched until session 4.
+- Keep the TCR labeller (port 8766) running and untouched until session 4. Its Serve listeners are listed in `private/README.md`.
 
 ## Session 3: Acervo character pictures (T1)
 
@@ -115,7 +115,7 @@ Run from the Acervo repo (`acervo-llm-dictionary`), pointing at this repo, so it
 - [ ] **With Anton's OK only:**
   - stop the old server on 8766;
   - remove its boot task;
-  - `tailscale serve --https=8443 off`, touching nothing else;
+  - turn off only the TCR labeller's own Serve listeners, which `private/README.md` lists (checked in session 2: the host's 443 and 8766, **not** 8443, which belongs to another app), touching nothing else;
   - update TCR `labeller/README.md` to point at goldset.
 - [ ] Refine `AGENT-GUIDE.md`. Commit in both repos.
 

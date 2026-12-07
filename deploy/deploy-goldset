@@ -1,0 +1,108 @@
+#!/bin/sh
+# deploy-goldset: the one root command goldset's deploy needs on a server where Docker
+# requires root. Installed once as /usr/local/sbin/deploy-goldset with a sudoers rule
+# naming only this file, so the deploy account can run it without a password:
+#
+#   sudo sh deploy-goldset --install [ROOT]        (once, from the deploy account)
+#   sudo -n deploy-goldset check | up | down | status | logs [N] | configure-https PORT
+#
+# It acts on goldset alone: the compose project "goldset", the container "goldset", and the
+# Tailscale Service svc:goldset. It never resets Serve and never touches another mapping.
+#
+# Note: `up` builds from ROOT/app, which the deploy account writes. Reaching Docker as root is
+# root access in any case; this keeps the path to it narrow and reviewable, not absent.
+set -eu
+
+PROTOCOL=1
+HELPER_PATH=/usr/local/sbin/deploy-goldset
+SUDOERS_PATH=/etc/sudoers.d/deploy-goldset
+PATH="$PATH:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin:/var/packages/ContainerManager/target/usr/bin:/var/packages/Docker/target/usr/bin"
+export PATH
+
+[ "$(id -u)" -eq 0 ] || { echo "deploy-goldset must run as root (through sudo)" >&2; exit 1; }
+
+resolve_root() {
+  if [ -f /etc/goldset-root ]; then
+    IFS= read -r root </etc/goldset-root
+  elif [ -d /volume1 ]; then
+    root=/volume1/docker/goldset
+  else
+    root=/srv/goldset
+  fi
+  case "$root" in /*/goldset) ;; *) echo "Refusing unexpected goldset root: $root" >&2; exit 2 ;; esac
+  case "$root" in *[!A-Za-z0-9/._-]*) echo "Unsafe goldset root: $root" >&2; exit 2 ;; esac
+  printf '%s\n' "$root"
+}
+
+docker_path() {
+  command -v docker 2>/dev/null || printf '%s\n' /var/packages/ContainerManager/target/usr/bin/docker
+}
+
+compose() {
+  root=$(resolve_root)
+  [ -f "$root/app/deploy/compose.yaml" ] || { echo "No compose file under $root/app; run goldset deploy" >&2; exit 2; }
+  [ -f "$root/goldset.env" ] || { echo "No $root/goldset.env; run goldset deploy" >&2; exit 2; }
+  set -- -p goldset --env-file "$root/goldset.env" -f "$root/app/deploy/compose.yaml" "$@"
+  docker=$(docker_path)
+  if "$docker" compose version >/dev/null 2>&1; then
+    "$docker" compose "$@"
+  else
+    # Some NAS packages ship Compose v2 only as a standalone binary.
+    "$(command -v docker-compose)" "$@"
+  fi
+}
+
+install_helper() {
+  user=${SUDO_USER:-}
+  [ -n "$user" ] && [ "$user" != root ] || { echo "Run --install through sudo from the deploy account" >&2; exit 2; }
+  id "$user" >/dev/null 2>&1 || { echo "Unknown account $user" >&2; exit 2; }
+  if [ -n "${1:-}" ]; then
+    case "$1" in /*/goldset) ;; *) echo "The root must be an absolute path ending in /goldset" >&2; exit 2 ;; esac
+    printf '%s\n' "$1" >/etc/goldset-root
+  fi
+  mkdir -p /usr/local/sbin /etc/sudoers.d
+  install -o root -g root -m 755 "$0" "$HELPER_PATH"
+  tmp=$(mktemp /etc/sudoers.d/deploy-goldset.XXXXXX)
+  trap 'rm -f "$tmp"' EXIT HUP INT TERM
+  printf '%s ALL=(root) NOPASSWD: %s\n' "$user" "$HELPER_PATH" >"$tmp"
+  chown root:root "$tmp"
+  chmod 440 "$tmp"
+  if command -v visudo >/dev/null 2>&1; then visudo -cf "$tmp" >/dev/null; fi
+  mv "$tmp" "$SUDOERS_PATH"
+  trap - EXIT HUP INT TERM
+  echo "Installed $HELPER_PATH for $user (root: $(resolve_root))."
+}
+
+configure_https() {
+  port=${1:-}
+  case "$port" in ''|*[!0-9]*) echo "configure-https needs the app port" >&2; exit 2 ;; esac
+  [ "$port" -ge 1024 ] && [ "$port" -le 65535 ] || { echo "Port out of range" >&2; exit 2; }
+  ts=/var/packages/Tailscale/target/bin/tailscale
+  [ -x "$ts" ] || ts=$(command -v tailscale || true)
+  [ -n "$ts" ] && [ -x "$ts" ] || { echo "Tailscale is not installed here" >&2; exit 1; }
+  target="http://127.0.0.1:$port"
+  status=$("$ts" serve status --json 2>/dev/null || true)
+  case "$status" in *"svc:goldset"*)
+    case "$status" in *"$target"*) echo "svc:goldset already maps to $target; nothing changed."; return 0 ;; esac ;;
+  esac
+  # --bg: without it serve stays in the foreground and the mapping dies with the ssh session.
+  "$ts" serve --service=svc:goldset --bg --yes --https=443 "$target"
+  status=$("$ts" serve status --json 2>/dev/null || true)
+  case "$status" in *"svc:goldset"*) ;; *) echo "Tailscale does not report svc:goldset" >&2; exit 1 ;; esac
+  echo "Configured svc:goldset only: HTTPS 443 -> $target"
+}
+
+cmd=${1:-}
+case "$cmd" in
+  --install) shift; install_helper "${1:-}" ;;
+  check) echo "deploy-goldset protocol $PROTOCOL, root $(resolve_root)" ;;
+  up) compose up -d --build --remove-orphans ;;
+  down) compose down ;;
+  status) "$(docker_path)" inspect --format='{{.State.Status}} health={{if .State.Health}}{{.State.Health.Status}}{{end}} started={{.State.StartedAt}}' goldset ;;
+  logs)
+    n=${2:-100}
+    case "$n" in ''|*[!0-9]*) echo "logs takes a line count" >&2; exit 2 ;; esac
+    "$(docker_path)" logs --tail "$n" goldset 2>&1 ;;
+  configure-https) configure_https "${2:-}" ;;
+  *) echo "deploy-goldset accepts --install, check, up, down, status, logs [N], configure-https PORT" >&2; exit 2 ;;
+esac

@@ -1,0 +1,9 @@
+{
+  "id": "goldset-demo",
+  "title": "goldset demo",
+  "description": "Is the sentence positive, neutral or negative? A small task to try goldset with.",
+  "source_repo": "goldset",
+  "state": "active",
+  "order": "file",
+  "created": "2026-12-07"
+}

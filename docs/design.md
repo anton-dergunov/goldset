@@ -127,13 +127,14 @@ The log is never rewritten. Going back and relabelling just appends (R7).
 | GET | `/api/tasks` | the task list with progress |
 | GET | `/t/<id>/` , `/t/<id>/ui/*` | the task's page (`no-cache`) |
 | GET | `/t/<id>/data/*` | data files, with HTTP Range (Safari needs it for audio and video), `immutable` caching |
-| GET | `/api/t/<id>/items` | ids in labelling order, plus the item objects (paged with `?offset=&limit=` when large) |
+| GET | `/api/t/<id>/items` | `{task, order, items, progress}`: task.json with the effective state, all ids in labelling order, and the item objects (paged with `?offset=&limit=` when large) |
 | GET | `/api/t/<id>/labels` | the current event per item |
-| POST | `/api/t/<id>/label` | append one event or a batch (the offline queue sends batches) |
+| POST | `/api/t/<id>/label` | append one event, a list, or `{client, events: [...]}` (the offline queue sends batches). A malformed event fails the batch with 400; events for unknown items are left out and listed in `rejected` |
+| POST | `/api/t/<id>/state` | `{state}`: the same override as `goldset state` (the ⋯ menu's "Mark task done") |
 | POST | `/api/t/<id>/x/<fn>` | the plugin call |
 | GET | `/health` | liveness for the container healthcheck |
 
-**Auth** is an optional token (`GOLDSET_TOKEN`). `?token=` is accepted once and set as an HttpOnly, SameSite=Strict cookie for a year (TCR). The tailnet is the main protection; the token is the second layer.
+**Auth** is an optional token (`GOLDSET_TOKEN`), **off by default**: the tailnet is the gate. When on, `?token=` is accepted once and set as an HttpOnly, SameSite=Strict cookie `gt` for a year (TCR). iOS home-screen apps have their own cookie jar, so the token link must be opened inside the installed app. The manifest, `sw.js`, icons and `/health` stay public.
 
 **Safety:**
 - Every path is resolved inside its root, and `..` is rejected.
@@ -208,8 +209,9 @@ GOLDSET_URL=https://goldset.<tailnet>.ts.net/
 | `goldset push <dir>` | check `task.json` and `items.jsonl` (ids unique, files referenced exist), then `rsync -a --delete <dir>/ target:ROOT/tasks/<id>/`. Never touches `labels/` |
 | `goldset pull <id> [--to dir]` | copy `labels/<id>.jsonl` and `.status.json`, and write `<id>.latest.json` (`{item: event}`). The server copy replaces the local one |
 | `goldset pull --all --to dir` | the same for every task, as a backup |
-| `goldset status` | a table of tasks with labelled / target / state |
-| `goldset state <id> active\|paused\|done\|archived` | set the state on the server |
+| `goldset status` | a table of tasks with labelled / target / state (from `/api/tasks`, at `GOLDSET_URL` or through ssh to `127.0.0.1`) |
+| `goldset state <id> active\|paused\|done\|archived` | set the state on the server (`POST /api/t/<id>/state`) |
+| `goldset url [<id>]` | print the app's or a task's URL |
 | `goldset serve [--root ./var]` | run the server locally (development, or labelling without a server) |
 | `goldset deploy` | ship the server code and restart the container |
 | `goldset logs` | tail the container logs |
@@ -220,8 +222,9 @@ GOLDSET_URL=https://goldset.<tailnet>.ts.net/
 - `compose.yaml`: one service, `127.0.0.1:${GOLDSET_PORT}:8000`, volumes `${ROOT}/tasks:/data/tasks:ro` and `${ROOT}/labels:/data/labels`, `mem_limit: 256m`, `restart: unless-stopped`.
 - `goldset deploy`:
   1. rsync `server/`, `web/` and `deploy/` to `ROOT/app/`;
-  2. run the container rebuild on the server. Where Docker needs root, that goes through one narrow sudo-able helper script, installed once by hand (the pattern Acervo and agent-context-pipeline use);
-  3. poll `/health`.
+  2. write `ROOT/goldset.env` (port, UID/GID, root, token) from the profile;
+  3. run the container rebuild on the server. Where Docker needs root, that goes through one narrow sudo-able helper script, installed once by hand (the pattern Acervo and agent-context-pipeline use): `deploy/deploy-goldset`, with operations `check`, `up`, `down`, `status`, `logs`, `configure-https`. Its setup is in `deploy/README.md`;
+  4. poll `/health`.
 - **HTTPS:** goldset gets its own hostname. On a tailnet that is a Tailscale Service (`svc:goldset`, 443 on its own virtual IP) pointing at `127.0.0.1:${GOLDSET_PORT}`. It never claims the host's 80/443 and never resets another app's Serve config (R19). One PWA per hostname also keeps Android's install from colliding with other PWAs on the same host.
 
 ## Reuse map

@@ -1,0 +1,24 @@
+# Run by the root helper as: docker compose -p goldset --env-file $ROOT/goldset.env -f $ROOT/app/deploy/compose.yaml up -d --build
+# goldset.env is written by `goldset deploy` from .goldset-deploy.
+services:
+  goldset:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        APP_UID: ${GOLDSET_UID:-1000}
+        APP_GID: ${GOLDSET_GID:-1000}
+    image: goldset:latest
+    container_name: goldset
+    restart: unless-stopped
+    user: "${GOLDSET_UID:-1000}:${GOLDSET_GID:-1000}"
+    # Memory only: CPU quotas don't work on some NAS kernels.
+    mem_limit: 256m
+    environment:
+      GOLDSET_TOKEN: ${GOLDSET_TOKEN:-}
+      TZ: ${TZ:-UTC}
+    ports:
+      - "127.0.0.1:${GOLDSET_PORT:-27710}:8000"
+    volumes:
+      - ${GOLDSET_ROOT}/tasks:/data/tasks:ro
+      - ${GOLDSET_ROOT}/labels:/data/labels

@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/lib/theme.css">
+<title>goldset</title>
+<style>
+  /* Template "choice": one text item, three options, an optional note. */
+  #text { font-size: 24px; line-height: 1.4; margin: 8px 0 22px; min-height: 3em; }
+  #status { font-size: 14px; min-height: 20px; margin-bottom: 8px; }
+  .seg { margin-bottom: 16px; }
+  .nav { margin-top: 18px; }
+  #note { margin-top: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <div id="status" class="muted"></div>
+    <div id="text"></div>
+    <div class="seg" id="choices" role="radiogroup"></div>
+    <label class="muted" for="note">Note (optional)</label>
+    <textarea id="note" placeholder="Anything worth remembering about this one"></textarea>
+  </div>
+  <div class="row nav">
+    <button id="prev">‹ Prev<kbd>←</kbd></button>
+    <button id="skip">Skip<kbd>S</kbd></button>
+    <button id="flag">⚑ Flag<kbd>F</kbd></button>
+    <span class="spacer"></span>
+    <button id="next" class="primary">Next<kbd>→</kbd></button>
+  </div>
+</main>
+<script type="module">
+import * as goldset from "/lib/goldset.js";
+const { el } = goldset;
+const $ = (id) => document.getElementById(id);
+
+// The options. A copy of this template changes these and how an item is shown (show()).
+const OPTIONS = [
+  { key: "positive", label: "Positive" },
+  { key: "neutral", label: "Neutral" },
+  { key: "negative", label: "Negative" },
+];
+
+const t = await goldset.open();
+t.header();
+
+let choice = null;    // the answer shown for the current item
+let noteTimer = null; // a note save waiting for typing to pause
+let notePending = null;
+
+// Save a note that is still waiting, for the item it was typed on.
+function saveNote() {
+  clearTimeout(noteTimer);
+  noteTimer = null;
+  if (notePending) { const [id, v] = notePending; notePending = null; t.save(id, v); }
+}
+
+function value() {
+  const note = $("note").value.trim();
+  return note ? { choice, note } : { choice };
+}
+
+function show(id, item, label) {
+  const v = (label && label.value) || {};
+  choice = v.choice || null;
+  $("text").textContent = item.text;
+  $("note").value = v.note || "";
+  render(label);
+  goldset.prefetch(t.upcoming(2).map((x) => t.items[x].img).filter(Boolean).map((p) => t.url(p)));
+}
+
+function render(label = t.label(t.current)) {
+  for (const b of $("choices").children) b.setAttribute("aria-pressed", String(b.dataset.key === choice));
+  const st = label ? label.status : null;
+  $("status").textContent = { done: "✓ answered", skip: "skipped", flag: "⚑ flagged", cleared: "answer withdrawn" }[st] || "not answered yet";
+  $("status").className = st ? "st-" + st : "muted";
+  $("flag").setAttribute("aria-pressed", String(st === "flag"));
+}
+
+function pick(key) {
+  if (choice === key) {                 // tapping the chosen option again withdraws it
+    choice = null; t.clear(t.current); render(); return;
+  }
+  choice = key;
+  clearTimeout(noteTimer); noteTimer = null; notePending = null;
+  t.save(t.current, value());
+  render();
+  // Advance after a beat, so the choice is visible; stay when the note is being written.
+  if (document.activeElement !== $("note")) {
+    const here = t.current;
+    setTimeout(() => { if (t.current === here) t.nextOpen(); }, 280);
+  }
+}
+
+$("choices").append(...OPTIONS.map((o, i) =>
+  el("button", { dataset: { key: o.key }, role: "radio", onclick: () => pick(o.key) }, o.label, el("kbd", {}, i + 1))));
+
+$("note").addEventListener("input", () => {
+  clearTimeout(noteTimer);
+  if (!choice) return;                  // kept in the field until an option is chosen
+  notePending = [t.current, value()];
+  noteTimer = setTimeout(saveNote, 700);
+});
+$("note").addEventListener("blur", saveNote);   // leaving the field saves at once
+
+$("prev").onclick = () => t.prev();
+$("next").onclick = () => t.next();
+$("skip").onclick = () => { t.skip(t.current, value()); t.nextOpen(); };
+$("flag").onclick = () => {
+  if (t.status(t.current) === "flag") { if (choice) t.save(t.current, value()); else t.clear(t.current); }
+  else t.flag(t.current, value());
+  render();
+};
+
+t.onItem((id, item, label) => { saveNote(); show(id, item, label); });
+t.onChange(() => render());
+t.navKeys({
+  ...Object.fromEntries(OPTIONS.map((o, i) => [String(i + 1), () => pick(o.key)])),
+  s: () => $("skip").click(),
+  f: () => $("flag").click(),
+});
+</script>
+</body>
+</html>
