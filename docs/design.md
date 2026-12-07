@@ -249,6 +249,21 @@ GOLDSET_URL=https://goldset.<tailnet>.ts.net/
 
 These are references to copy from and adapt. goldset has no runtime dependency on those repos.
 
+## Related tools, and why goldset doesn't build on them
+
+These were surveyed briefly in December 2026. None of them fits the workflow in `requirements.md`: a server that is always on, a hand-made page per task, labels that can be revised, an offline queue, and labelling on an iPad.
+
+| Tool | What it is | Why not the base |
+|---|---|---|
+| [Label Studio](https://labelstud.io/) | The best-known open-source labelling platform: many data types, XML templates, Docker | Heavy for a small home server (Django + a database). Custom React interfaces and JS plugins are only in the paid editions, and its touch layout isn't a focus |
+| [Prodigy](https://prodi.gy/) | One item at a time, Python scripts that drive each task, custom HTML/JS | Closest in spirit, but commercial |
+| [Argilla](https://github.com/argilla-io/argilla) | LLM-feedback datasets (rating, ranking, text) tied to the Hugging Face Hub | Its repo says the original authors have moved on and asks for maintainers; text-centric |
+| [Potato](https://github.com/davidjurgens/potato) | Academic tool: a YAML config plus Jinja HTML templates | Mostly text, with fixed annotation layouts. goldset's own server is about as small |
+| [Doccano](https://github.com/doccano/doccano), [CVAT](https://www.cvat.ai/) | Specialists for text spans and for computer-vision geometry | Not the shape of these tasks |
+| [Langfuse annotation queues](https://langfuse.com/docs/evaluation/evaluation-methods/annotation-queues) | Human scoring of LLM traces through an API | Built for LLM traces, not arbitrary items and media |
+
+The field is moving the same way: Label Studio's "Interfaces", Langfuse's guide to vibe-coding an annotation UI on its API, and Prodigy's Ellf all have a coding agent write a custom page for each task. goldset takes that idea without the platform around it. What it keeps from these tools is their method: blind comparisons, rubrics with anchor text, inter-annotator agreement (Cohen's κ), and calibrating an LLM judge against human labels.
+
 ## Decisions and why
 
 - **JSONL event log, not SQLite.** It can be appended from any language, read with `jq`, diffed and committed by the source project, and replayed in milliseconds at these sizes (thousands of events). TCR proved it works.
