@@ -1,0 +1,10 @@
+# Private, machine-specific: server address, admin credentials, deploy profile, reference copies.
+credentials.env
+.goldset-deploy
+/private/
+
+# Local runtime state when running the server on the laptop.
+/var/
+__pycache__/
+.venv/
+.DS_Store
