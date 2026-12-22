@@ -94,6 +94,17 @@ page.append(grid.node);   // after a save: grid.setStarred(key)
 
 A tile is `{key, src, alt, badge, fresh, label}`. Tapping a picture opens it full screen with ‹ › ★ (←/→, S, Esc, swipe); the page's own keys are held off while it is open.
 
+**Audio** (`/lib/audio.js`), for listening to one recording per item:
+
+```js
+import { audioPlayer } from "/lib/audio.js";
+const player = audioPlayer({ label: "Play" });   page.append(player.node);
+t.onItem((id, item) => player.set(t.url(item.audio), { autoplay: true }));
+t.navKeys({ " ": player.play });                  // player.plays(): how many times it was started
+```
+
+Give recordings as `.m4a` (AAC) or `.wav`: Safari does not play every Ogg file. One `<audio>` element serves every item, so after the first tap iPad and iPhone play the next items by themselves.
+
 **Ranking** (`/lib/rank.js`), for picking several small tiles in order of preference:
 
 ```js
