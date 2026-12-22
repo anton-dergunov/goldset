@@ -1,4 +1,4 @@
-# goldset: roadmap and hand-off
+# Goldset: roadmap and hand-off
 
 The build is split into short sessions so that total token cost stays low (R22). Each session:
 - starts from this file;
@@ -19,12 +19,12 @@ The Synology-specific deploy facts and the reference copies of earlier deploy sc
 
 | Decision | Why |
 |---|---|
-| Name: **goldset**. The directory is renamed from `labeller` by Anton | Gold-standard labels, one set. Data-science flavour |
+| Name: **Goldset**. The directory is renamed from `labeller` by Anton | Gold-standard labels, one set. Data-science flavour |
 | Server: Python stdlib, one file. Web: plain JS/CSS, no build | It matches every earlier labeller, has nothing to install, and a page an agent writes is the page that runs |
 | Labels: append-only JSONL per task, latest wins by device time `cts` | Proven in TCR. Survives offline flushes from several devices |
 | A custom UI per task, written by the source project's session, plus a shared SDK | Tasks differ too much for a form builder |
 | Hosting: Docker compose on the server, port on `127.0.0.1`, its own HTTPS hostname (Tailscale Service `svc:goldset`) | Isolation on a shared host. Never touch other apps' ports or Serve config |
-| Docs say "server", not NAS. Synology details only in `private/` | The repo will be public, and goldset runs on any ssh host or locally |
+| Docs say "server", not NAS. Synology details only in `private/` | The repo will be public, and Goldset runs on any ssh host or locally |
 | Public repo: no task data, labels, addresses, usernames or tailnet names in git | R20 |
 
 ## Session 1: requirements and design ✅ (2026-12-07)
@@ -35,7 +35,7 @@ The Synology-specific deploy facts and the reference copies of earlier deploy sc
 
 ## Session 2: the core, deployed ✅ (2026-12-07)
 
-Goal: a working goldset on the server, installed on the iPad, with a demo task. Plus `AGENT-GUIDE.md` v1.
+Goal: a working Goldset on the server, installed on the iPad, with a demo task. Plus `AGENT-GUIDE.md` v1.
 
 - [x] `server/app.py`, following `design.md` § API. Start from `task-concept-retrieval/labeller/server.py` (Handler, Store, labelling_order) and add:
   - Range serving (from spoken-usage-retrieval `label_server.py` `_audio`);
@@ -102,14 +102,14 @@ Run from the Acervo repo (`acervo-llm-dictionary`), pointing at this repo, so it
   The personal dataset goes to the server only; the task folder is git-ignored in TCR.
 - [x] `plugin.py`: the BM25 search, moved from `labeller/server.py` `class Search`, with compact postings (same results; about 20 MB of index, 76 MB for the whole server). The container's 256 MB memory cap was removed at Anton's request.
 - [x] `ui/index.html` (TCR `labeller/goldset_ui/`), ported from `labeller/index.html`: task panel with org markup, dataset chips, search, grid, rank and drag, flag, "no good icon". `rank.js` added to `web/lib/`.
-- [x] Convert the old logs to goldset events (TCR `tcr/goldset.py`), as in the mapping planned here; the whole old record goes into `value` with `legacy: true`, and `cts` is the old `ts` in UTC. Sent through `POST /api/t/<id>/label`, not by appending to the log: the API validates them and keeps their `cts`. 51 + 10 carried over (all 615 events); converting back gives the old files byte for byte.
+- [x] Convert the old logs to Goldset events (TCR `tcr/goldset.py`), as in the mapping planned here; the whole old record goes into `value` with `legacy: true`, and `cts` is the old `ts` in UTC. Sent through `POST /api/t/<id>/label`, not by appending to the log: the API validates them and keeps their `cts`. 51 + 10 carried over (all 615 events); converting back gives the old files byte for byte.
 - [x] `scripts/import_labels.py` pulls with `goldset pull` and converts back to the old record shape (personal stays in `data/private/labels/`), so nothing that reads the labels changed. New events keep `value` small (`shown`/`prov` are rebuilt from the bundle via a grid digest), because the SDK keeps a task's latest labels on the device.
 - [x] The icon review (`curate.html`) was not ported: it is done. Its code was deleted from TCR, with the old server's.
 - [x] **With Anton's OK** (given 2026-12-07):
   - the old server on 8766 was already stopped;
   - there was no boot task to remove;
   - turned off only the TCR labeller's two Serve listeners (the host's 443 and 8766), and checked afterwards that every other app's listener and service was still there;
-  - TCR `labeller/README.md` now points at goldset.
+  - TCR `labeller/README.md` now points at Goldset.
 - [x] `AGENT-GUIDE.md` refined (rank.js, small values, plugin-only files, migrating old labels). Also fixed a flaky `test_body_cap`: the server now reads an oversized body before answering 413. Anton commits in both repos.
 
 ## Session 5 (only if needed): polish
@@ -120,7 +120,7 @@ Lessons from sessions 3 and 4 go into the guide and the SDK, followed by a clean
 
 Written in session 2. It is what a session in another project reads instead of Anton explaining it again:
 
-1. **What goldset is.** The task list, the server, the PWA on iPad, and labels that persist and can be revised.
+1. **What Goldset is.** The task list, the server, the PWA on iPad, and labels that persist and can be revised.
 2. **Requirements to honour without being told:** R4–R10 (touch-first, iPad layout, keyboard on desktop, nice look, the right media size, save on every change, offline queue, going back).
 3. **The task folder contract:** `task.json`, `items.jsonl`, `ui/`, `data/`, `plugin.py`. Ids must be stable.
 4. **Where the build script lives:** in the source project. It writes the task folder, usually git-ignored, under `labelling/<id>/` or the experiment's `out/`.
@@ -128,7 +128,7 @@ Written in session 2. It is what a session in another project reads instead of A
 6. **Commands:** `goldset push`, then give Anton the URL; `goldset status`; `goldset pull` and integrate. Which label files the source project commits follows Anton's global rules (results are committed when they contain no private data).
 7. **Blinding and anti-anchoring** conventions.
 8. **Improving the core is welcome:** put generic parts in `web/lib/`, never break existing tasks, and add a `CHANGELOG.md` line.
-9. **Don'ts:** no secrets or private data in goldset's git; don't touch other apps on the server.
+9. **Don'ts:** no secrets or private data in Goldset's git; don't touch other apps on the server.
 
 ## Prompts to start the next sessions
 
@@ -136,7 +136,7 @@ Written in session 2. It is what a session in another project reads instead of A
 > Read `docs/roadmap.md` and do session 2. Follow `docs/design.md`. Tick the steps in the roadmap as you go. Ask me before any sudo or admin-console step on the server.
 
 **Session 3** (in `acervo-llm-dictionary`):
-> I want to label the character pictures (choose the best per character, or ask for a redraw) in goldset at `<path to goldset>`. Read its `AGENT-GUIDE.md` and session 3 in its `docs/roadmap.md`, and do that session. Tick the steps in goldset's roadmap.
+> I want to label the character pictures (choose the best per character, or ask for a redraw) in Goldset at `<path to goldset>`. Read its `AGENT-GUIDE.md` and session 3 in its `docs/roadmap.md`, and do that session. Tick the steps in Goldset's roadmap.
 
 **Session 4** (in `task-concept-retrieval`):
-> Move the icon labeller to goldset at `<path to goldset>`. Read its `AGENT-GUIDE.md` and session 4 in its `docs/roadmap.md`, and do that session. Pull the NAS labels first. Ask me before retiring the old server.
+> Move the icon labeller to Goldset at `<path to goldset>`. Read its `AGENT-GUIDE.md` and session 4 in its `docs/roadmap.md`, and do that session. Pull the NAS labels first. Ask me before retiring the old server.

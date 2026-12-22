@@ -1,4 +1,4 @@
-# goldset: design
+# Goldset: design
 
 This doc is the plan the code follows. It cites requirements from `requirements.md` (R1–R22). Where a part is taken from an earlier labeller, the source is named in the reuse map at the end.
 
@@ -184,7 +184,7 @@ A widget earns its place when a second task needs it (R12, R17).
   - Active tasks come first, then paused, then done.
   - Archived tasks are hidden behind a toggle.
   - Tapping a card opens `/t/<id>/` at the next unlabelled item.
-- `manifest.webmanifest` uses `display: standalone`, a stable `id`, and goldset's own icon (192, 512 maskable, apple-touch).
+- `manifest.webmanifest` uses `display: standalone`, a stable `id`, and Goldset's own icon (192, 512 maskable, apple-touch).
 - `sw.js`:
   - the shell and `/lib/` are network-first with a cache fallback;
   - `/t/*/data/` is cache-first;
@@ -206,7 +206,7 @@ GOLDSET_URL=https://goldset.<tailnet>.ts.net/
 | Command | Does |
 |---|---|
 | `goldset new <id> [--template choice\|images\|audio-ab\|rubric]` | scaffold a task folder in the current project from `templates/` |
-| `goldset push <dir>` | check `task.json` and `items.jsonl` (ids unique, files referenced exist), then `rsync -a --delete <dir>/ target:ROOT/tasks/<id>/`. Never touches `labels/` |
+| `goldset push <dir>` | check `task.json` and `items.jsonl` (ids unique, files referenced exist, the server has the `/lib/` files the page uses), then `rsync -a --delete <dir>/ target:ROOT/tasks/<id>/`. Never touches `labels/` |
 | `goldset pull <id> [--to dir]` | copy `labels/<id>.jsonl` and `.status.json`, and write `<id>.latest.json` (`{item: event}`). The server copy replaces the local one |
 | `goldset pull --all --to dir` | the same for every task, as a backup |
 | `goldset status` | a table of tasks with labelled / target / state (from `/api/tasks`, at `GOLDSET_URL` or through ssh to `127.0.0.1`) |
@@ -225,7 +225,7 @@ GOLDSET_URL=https://goldset.<tailnet>.ts.net/
   2. write `ROOT/goldset.env` (port, UID/GID, root, token) from the profile;
   3. run the container rebuild on the server. Where Docker needs root, that goes through one narrow sudo-able helper script, installed once by hand (the pattern Acervo and agent-context-pipeline use): `deploy/deploy-goldset`, with operations `check`, `up`, `down`, `status`, `logs`, `configure-https`. Its setup is in `deploy/README.md`;
   4. poll `/health`.
-- **HTTPS:** goldset gets its own hostname. On a tailnet that is a Tailscale Service (`svc:goldset`, 443 on its own virtual IP) pointing at `127.0.0.1:${GOLDSET_PORT}`. It never claims the host's 80/443 and never resets another app's Serve config (R19). One PWA per hostname also keeps Android's install from colliding with other PWAs on the same host.
+- **HTTPS:** Goldset gets its own hostname. On a tailnet that is a Tailscale Service (`svc:goldset`, 443 on its own virtual IP) pointing at `127.0.0.1:${GOLDSET_PORT}`. It never claims the host's 80/443 and never resets another app's Serve config (R19). One PWA per hostname also keeps Android's install from colliding with other PWAs on the same host.
 
 ## Reuse map
 
@@ -250,9 +250,9 @@ GOLDSET_URL=https://goldset.<tailnet>.ts.net/
 | Tailscale HTTPS, own hostname, shared-host rules | `acervo-llm-dictionary/deploy.sh --configure-https`, `docs/operations/deployment.md`; `agent-context-pipeline/docs/operations/tailscale-https.md` | |
 | labelling-plan requirements (judgement record, blind mode, label source) | `spoken-usage-retrieval/docs/plans/11-evaluation-labeling-and-llm-judge.md` | check the event schema against it |
 
-These are references to copy from and adapt. goldset has no runtime dependency on those repos.
+These are references to copy from and adapt. Goldset has no runtime dependency on those repos.
 
-## Related tools, and why goldset doesn't build on them
+## Related tools, and why Goldset doesn't build on them
 
 These were surveyed briefly in December 2026. None of them fits the workflow in `requirements.md`: a server that is always on, a hand-made page per task, labels that can be revised, an offline queue, and labelling on an iPad.
 
@@ -261,16 +261,16 @@ These were surveyed briefly in December 2026. None of them fits the workflow in 
 | [Label Studio](https://labelstud.io/) | The best-known open-source labelling platform: many data types, XML templates, Docker | Heavy for a small home server (Django + a database). Custom React interfaces and JS plugins are only in the paid editions, and its touch layout isn't a focus |
 | [Prodigy](https://prodi.gy/) | One item at a time, Python scripts that drive each task, custom HTML/JS | Closest in spirit, but commercial |
 | [Argilla](https://github.com/argilla-io/argilla) | LLM-feedback datasets (rating, ranking, text) tied to the Hugging Face Hub | Its repo says the original authors have moved on and asks for maintainers; text-centric |
-| [Potato](https://github.com/davidjurgens/potato) | Academic tool: a YAML config plus Jinja HTML templates | Mostly text, with fixed annotation layouts. goldset's own server is about as small |
+| [Potato](https://github.com/davidjurgens/potato) | Academic tool: a YAML config plus Jinja HTML templates | Mostly text, with fixed annotation layouts. Goldset's own server is about as small |
 | [Doccano](https://github.com/doccano/doccano), [CVAT](https://www.cvat.ai/) | Specialists for text spans and for computer-vision geometry | Not the shape of these tasks |
 | [Langfuse annotation queues](https://langfuse.com/docs/evaluation/evaluation-methods/annotation-queues) | Human scoring of LLM traces through an API | Built for LLM traces, not arbitrary items and media |
 
-The field is moving the same way: Label Studio's "Interfaces", Langfuse's guide to vibe-coding an annotation UI on its API, and Prodigy's Ellf all have a coding agent write a custom page for each task. goldset takes that idea without the platform around it. What it keeps from these tools is their method: blind comparisons, rubrics with anchor text, inter-annotator agreement (Cohen's κ), and calibrating an LLM judge against human labels.
+The field is moving the same way: Label Studio's "Interfaces", Langfuse's guide to vibe-coding an annotation UI on its API, and Prodigy's Ellf all have a coding agent write a custom page for each task. Goldset takes that idea without the platform around it. What it keeps from these tools is their method: blind comparisons, rubrics with anchor text, inter-annotator agreement (Cohen's κ), and calibrating an LLM judge against human labels.
 
 ## Decisions and why
 
 - **JSONL event log, not SQLite.** It can be appended from any language, read with `jq`, diffed and committed by the source project, and replayed in milliseconds at these sizes (thousands of events). TCR proved it works.
 - **A custom page per task, not a config-driven form builder.** The past tasks differ too much (R10). The SDK makes a custom page cheap to write instead.
 - **Data is pushed precomputed.** Heavy work (ML, rendering) stays on the laptop. The server only serves files, plus optional stdlib plugins.
-- **Docker** keeps goldset isolated on a shared server, and restarts it after a reboot.
+- **Docker** keeps Goldset isolated on a shared server, and restarts it after a reboot.
 - **No build step.** A page an agent writes is the page that runs.

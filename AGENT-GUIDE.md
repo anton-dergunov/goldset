@@ -1,10 +1,10 @@
-# goldset: guide for agents
+# Goldset: guide for agents
 
-You are in another project and need human labels. This file is all you need to read to add a labelling task to goldset. The details behind it are in `docs/design.md` (the contract) and `docs/requirements.md` (R1–R22).
+You are in another project and need human labels. This file is all you need to read to add a labelling task to Goldset. The details behind it are in `docs/design.md` (the contract) and `docs/requirements.md` (R1–R22).
 
-## 1. What goldset is
+## 1. What Goldset is
 
-goldset is one always-on server that holds every labelling task and every label, plus an installed web app (PWA) on Anton's iPad, phone and desktop. The home screen lists the tasks with progress. A task is a folder that your project builds and publishes with `goldset push`. Each push replaces the task's files and never touches its labels. Labels are an append-only log on the server. The latest decision per item wins, and every earlier one is kept. Anton can go back and change any label, and switching devices continues where he left off.
+Goldset is one always-on server that holds every labelling task and every label, plus an installed web app (PWA) on Anton's iPad, phone and desktop. The home screen lists the tasks with progress. A task is a folder that your project builds and publishes with `goldset push`. Each push replaces the task's files and never touches its labels. Labels are an append-only log on the server. The latest decision per item wins, and every earlier one is kept. Anton can go back and change any label, and switching devices continues where he left off.
 
 ## 2. What every task page must do, without being told
 
@@ -121,14 +121,14 @@ The time spent on an item (`ms`) is recorded automatically. Log anything else yo
 
 ```sh
 G=<path to goldset>/bin/goldset
-$G push labelling/my-task          # checks ids and data references, then publishes; prints the URL
+$G push labelling/my-task          # checks ids, data references and /lib/ imports, then publishes; prints the URL
 $G status                          # labelled / target / state for every task
 $G pull my-task --to labels/       # my-task.jsonl (full log), .status.json, .latest.json ({item: event})
 $G state my-task done              # or active / paused / archived
 $G serve                           # a local server on ./var for trying a page (GOLDSET_TARGET=local)
 ```
 
-To try a page before publishing it, run a local goldset with its own root, so nothing lands in goldset's `var/`: `GOLDSET_TARGET=local GOLDSET_ROOT=<scratch dir> GOLDSET_PORT=27799 $G serve --root <scratch dir> --port 27799`, then `push` with the same variables, and drive it with Playwright at 834×1112.
+To try a page before publishing it, run a local Goldset with its own root, so nothing lands in Goldset's `var/`: `GOLDSET_TARGET=local GOLDSET_ROOT=<scratch dir> GOLDSET_PORT=27799 $G serve --root <scratch dir> --port 27799`, then `push` with the same variables, and drive it with Playwright at 834×1112.
 
 **Labels from an earlier tool**: convert each old record to an event, with `cts` = when it was made and the old record in `value` (marked, so a second run can see they're there and refuse), and send them in batches through `POST /api/t/<id>/label`. The server validates them and keeps their `cts`. Check that converting them back gives the old records.
 
@@ -142,15 +142,15 @@ After pushing, **give Anton the URL** that `push` prints. To integrate the label
 
 ## 8. Improving the core is welcome
 
-If your task needs something generic (a widget, an SDK helper, a theme class, a server feature), add it to goldset: widgets go in `web/lib/` (e.g. `images.js`, `audio.js`, `rank.js`), loaded only by the pages that use them. Rules:
+If your task needs something generic (a widget, an SDK helper, a theme class, a server feature), add it to Goldset: widgets go in `web/lib/` (e.g. `images.js`, `audio.js`, `rank.js`), loaded only by the pages that use them. Rules:
 
-- **Never break existing tasks.** Add things rather than change their meaning. Run `python3 -m unittest` in the goldset repo.
+- **Never break existing tasks.** Add things rather than change their meaning. Run `python3 -m unittest` in the Goldset repo.
 - Add a line to `CHANGELOG.md` describing the change from the user's side.
-- Tick or add the step in `docs/roadmap.md` if a session plan covers it, and mention the change to Anton. `goldset deploy` ships it.
+- Tick or add the step in `docs/roadmap.md` if a session plan covers it, and mention the change to Anton. `goldset deploy` ships it; deploy before pushing a task that uses it (`push` refuses otherwise), and include any new file in the commit you suggest.
 
 ## 9. Don'ts
 
-- No secrets, private data, task data, labels, addresses or usernames in goldset's git. The repo is public. Task folders live in your project and on the server only.
+- No secrets, private data, task data, labels, addresses or usernames in Goldset's git. The repo is public. Task folders live in your project and on the server only.
 - Don't touch other apps on the server: no other ports, containers, proxies or Tailscale Serve settings. Never run `tailscale serve reset`.
 - Don't write to `labels/` on the server by hand, except to append converted events (one JSON object per line, with `item`, `status`, `value` and `cts`).
 - Don't rename item ids once labels exist.

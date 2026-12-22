@@ -217,6 +217,26 @@ def check_task(d: Path) -> dict:
     return meta
 
 
+LIB_REF = re.compile(r"""["']/lib/([\w.-]+)["']""")
+
+
+def missing_libs(cfg, d: Path) -> list:
+    """The /lib/ files the task's page refers to that the target doesn't serve. A page that imports
+    one of those runs none of its script and opens blank."""
+    names = set()
+    for p in (d / "ui").rglob("*"):
+        if p.suffix in (".html", ".js", ".mjs", ".css"):
+            names.update(LIB_REF.findall(p.read_text(encoding="utf-8")))
+    names = sorted(names)
+    if cfg["local"]:
+        return [n for n in names if not (REPO / "web" / "lib" / n).is_file()]
+    if not names:
+        return []
+    lib = cfg["GOLDSET_ROOT"].rstrip("/") + "/app/web/lib/"
+    test = "; ".join("test -f %s || echo %s" % (shlex.quote(lib + n), shlex.quote(n)) for n in names)
+    return ssh(cfg, test + "; true", capture_output=True, text=True).stdout.split()
+
+
 def cmd_push(cfg, a):
     d = Path(a.dir)
     meta = check_task(d)
@@ -226,6 +246,10 @@ def cmd_push(cfg, a):
     if a.dry_run:
         print("dry run: nothing published")
         return
+    missing = missing_libs(cfg, d)
+    if missing:
+        fix = "they are not in web/lib/" if cfg["local"] else "run `goldset deploy` first"
+        die("the page uses %s, which the target doesn't have; %s" % (", ".join("/lib/" + n for n in missing), fix))
     mkdirs(cfg, "tasks/" + tid, "labels")
     # -L copies what symlinks point at; --delete makes the server copy match; labels/ is never touched.
     run(["rsync", "-rtL", "--delete", "--chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r", "--exclude=.DS_Store",

@@ -1,6 +1,6 @@
 # Past labelling tasks
 
-These are the labelling pages Anton built before goldset, one per task, inside each research project. They show the range goldset must cover (R10) and which parts recur (R12). They were surveyed on 2026-12-07; paths are relative to each repo.
+These are the labelling pages Anton built before Goldset, one per task, inside each research project. They show the range Goldset must cover (R10) and which parts recur (R12). They were surveyed on 2026-12-07; paths are relative to each repo.
 
 Almost all of them have the same shape:
 - a Python stdlib `ThreadingHTTPServer`, or a single offline HTML file;
@@ -9,7 +9,7 @@ Almost all of them have the same shape:
 - labels saved as JSON after every tap;
 - reached from an iPad over the tailnet while the laptop stays awake.
 
-That last point is the friction goldset removes.
+That last point is the friction Goldset removes.
 
 ## Catalogue
 
@@ -37,11 +37,11 @@ That last point is the friction goldset removes.
 | 20 | spoken-usage-retrieval · `experiments/audio-caption-reliability/review_app.py` | audio + caption | gated rubric: verdict → comparison → error and acoustic tags → corrected text | localStorage → download → import | done |
 | 21 | spoken-usage-retrieval · `experiments/forced-alignment/alignment_review_app.py` | audio + karaoke highlight | 3 systems shown as blind A/B/C, each 3-level + tags, revealed after submit; repeats measure self-consistency | localStorage → download → import | done |
 
-A further task is planned but not built: `spoken-usage-retrieval/docs/plans/11-evaluation-labeling-and-llm-judge.md`, query–clip relevance rated bad/usable/excellent with flags. It is the most complete written spec of a labelling UI and worth checking goldset against.
+A further task is planned but not built: `spoken-usage-retrieval/docs/plans/11-evaluation-labeling-and-llm-judge.md`, query–clip relevance rated bad/usable/excellent with flags. It is the most complete written spec of a labelling UI and worth checking Goldset against.
 
-## What recurs, and so belongs in goldset
+## What recurs, and so belongs in Goldset
 
-| Pattern | Seen in | goldset part |
+| Pattern | Seen in | Goldset part |
 |---|---|---|
 | persist every tap, revisit and change | all | event log, `t.save` |
 | offline draft / queue + "saved / kept on device" status | 1–2, 15, 17, 19–21 | SDK pending queue, header status |
@@ -58,4 +58,4 @@ A further task is planned but not built: `spoken-usage-retrieval/docs/plans/11-e
 | keyboard: digits label and advance, Space, J/K | 19, 1 | `goldset.keys` |
 | export → page → import cycle | 19–21 | `goldset push` / `pull` |
 
-Every one of these tasks needed a page written for it. goldset keeps that (R11) but makes each page cheaper and more consistent.
+Every one of these tasks needed a page written for it. Goldset keeps that (R11) but makes each page cheaper and more consistent.

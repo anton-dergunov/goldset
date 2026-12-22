@@ -1,13 +1,13 @@
-# goldset: requirements
+# Goldset: requirements
 
-goldset is one small place where all of Anton's human-labelling tasks live. It is a server that holds every task and every label, plus a PWA that he opens on an iPad, a phone or a desktop browser to pick a task and label. Each research project that needs labels adds a task to it. Later, that project pulls the labels back.
+Goldset is one small place where all of Anton's human-labelling tasks live. It is a server that holds every task and every label, plus a PWA that he opens on an iPad, a phone or a desktop browser to pick a task and label. Each research project that needs labels adds a task to it. Later, that project pulls the labels back.
 
 These requirements come from the brief Anton gave on 2026-12-07. Each one has an id, so the design and later sessions can cite it.
 
 ## Why it exists
 
 - **R1. Label where it is comfortable.** Labelling happens mostly on an iPad (a desk hurts his back), and also on phones and other tablets. It is a low-effort activity that fills spare moments and low-energy hours. So it must be ready at any time, from any device, with nothing to start on the laptop first.
-- **R2. No laptop server to babysit.** Today each project starts its own little server on the laptop. Someone has to remember to keep it running, and it dies when the laptop sleeps or switches tasks. goldset runs all the time on an always-on server, so the laptop can be closed.
+- **R2. No laptop server to babysit.** Today each project starts its own little server on the laptop. Someone has to remember to keep it running, and it dies when the laptop sleeps or switches tasks. Goldset runs all the time on an always-on server, so the laptop can be closed.
 - **R3. One registry.** Every labelling task Anton has to do appears in one list: what it is, how far along it is, and whether it is finished.
 
 ## Using it
@@ -31,8 +31,8 @@ These requirements come from the brief Anton gave on 2026-12-07. Each one has an
   - The ways of answering vary too: single choice, a number or 1–5 scale, a multi-criterion rubric, tags, a free-text note, A/B or A/B/C comparison (often blind), ranking, or "pick the best of N, or none".
   - Some tasks need extra machinery, such as a search box over a candidate pool (task-concept-retrieval).
   - `past-labelling-tasks.md` lists the about 20 earlier tasks this has to cover.
-- **R11. Each task brings its own UI.** goldset is not a general annotation framework. For each new task, the Claude Code session in the source project writes a custom page (and, if needed, a little server-side code) for that task. goldset supplies the shell: the registry, storage, sync, progress, shared styles and reusable widgets.
-- **R12. Reuse what is generic.** Whatever recurs across tasks lives once in goldset and is improved there: the label log, the save queue, navigation, the progress header, the theme, the audio player, the image grid and zoom, and blind shuffling.
+- **R11. Each task brings its own UI.** Goldset is not a general annotation framework. For each new task, the Claude Code session in the source project writes a custom page (and, if needed, a little server-side code) for that task. Goldset supplies the shell: the registry, storage, sync, progress, shared styles and reusable widgets.
+- **R12. Reuse what is generic.** Whatever recurs across tasks lives once in Goldset and is improved there: the label log, the save queue, navigation, the progress header, the theme, the audio player, the image grid and zoom, and blind shuffling.
 
 ## Working with other projects
 
@@ -40,12 +40,12 @@ These requirements come from the brief Anton gave on 2026-12-07. Each one has an
 - **R14. Simple publish.** One command on the laptop sends a task (its manifest, items, UI and data) to the server. Sending it again updates the task and never touches its labels.
 - **R15. Simple pull-back.** One command copies a task's labels back to the laptop, both the full log and the latest label per item. Then a session in the source project integrates them.
 - **R16. Simple status.** Each task's progress is also kept as a tiny file (labelled, target, total), so a script or agent can read it without the UI.
-- **R17. Agents may improve the core.** A session building a task may change goldset itself when something it needs is generic. It ships a new version and notes the change, and must not break existing tasks.
+- **R17. Agents may improve the core.** A session building a task may change Goldset itself when something it needs is generic. It ships a new version and notes the change, and must not break existing tasks.
 
 ## Hosting
 
 - **R18. Any server.** The code runs on any host reachable over ssh, or on the laptop for development. Anton's setup is a Synology NAS on his tailnet. Synology-specific details stay out of the public repo (`private/`, which git ignores).
-- **R19. Good neighbour.** The server already runs other apps. goldset takes its own port and its own HTTPS hostname, and never changes other apps' ports, proxies or Tailscale Serve settings.
+- **R19. Good neighbour.** The server already runs other apps. Goldset takes its own port and its own HTTPS hostname, and never changes other apps' ports, proxies or Tailscale Serve settings.
 - **R20. Public repo.** The repo will be public. It holds infrastructure only. Task data, labels and machine details (addresses, usernames, credentials) never go into git.
 
 ## How the work is done

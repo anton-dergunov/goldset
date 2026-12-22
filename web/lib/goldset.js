@@ -262,7 +262,7 @@ class Task {
         this._pending = this._pending.slice(batch.length);
         toast("Not saved: " + e.message, 5000);
       } else if (e.status === 403) {
-        toast("Not signed in: open the goldset link with its token once, in this app", 6000);
+        toast("Not signed in: open the Goldset link with its token once, in this app", 6000);
       }
     }
     this._persist();
